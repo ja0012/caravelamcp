@@ -1,0 +1,1000 @@
+.Dd September 7, 2026
+.Dt CARAVELAMCP 1
+.Os
+.Sh NAME
+.Nm caravelamcp
+.Nd Model Context Protocol server for Google and Bing SEO and marketing APIs
+.Sh SYNOPSIS
+.Nm
+.Op Cm serve
+.Nm
+.Op Fl -json
+.Op Ar account
+.Ar command
+.Op Ar subcommand
+.Op Ar option ...
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Fl -man
+.Op Ar section
+.Sh DESCRIPTION
+.Nm
+is a Model Context Protocol
+.Pq MCP
+server with a command-line front end over the same set of tools.
+.Pp
+Invoked with no arguments and no controlling terminal on standard input
+.Pq or with the explicit Cm serve No argument
+it speaks MCP over standard input and output: it reads JSON-RPC requests
+from standard input and writes JSON-RPC responses to standard output, as
+an MCP client
+.Pq for example Claude Code, or an MCP-capable agent runtime
+expects when it spawns the program as a subprocess.
+All diagnostic output goes to standard error; standard output carries
+only protocol traffic and must not be redirected or written to by
+anything else.
+.Pp
+Invoked with a
+.Ar command
+argument it is instead a command-line client: it runs one tool and writes
+the result to standard output \(em a table when standard output is a
+terminal, or, with
+.Fl -json ,
+the exact JSON object the tool would return over MCP.
+This mode is for interactive exploration and shell scripting; the grammar
+and the navigation aids are described under
+.Sx COMMANDS .
+The two modes share one tool registry, one configuration and one set of
+credentials; nothing but the presentation differs.
+.Pp
+The server exposes 59 tools across 15 service families, each under a
+distinct name prefix.
+See
+.Sx TOOLS
+for the full list.
+.Bl -tag -width "trends_ " -compact -offset indent
+.It Sy gsc_
+Google Search Console
+.It Sy bwt_
+Bing Webmaster Tools
+.It Sy ga4_
+Google Analytics 4
+.It Sy gtm_
+Google Tag Manager
+.It Sy ads_
+Google Ads
+.It Sy gbp_
+Google Business Profile
+.It Sy trends_
+Google Trends
+.It Sy gcal_
+Google Calendar
+.It Sy psi_
+PageSpeed Insights
+.It Sy gemini_
+Gemini
+.It Sy yt_
+YouTube Data API
+.It Sy support_
+Google Cloud Support
+.It Sy research_
+Topic research
+.Pq Search Console + Trends + Gemini, composed
+.It Sy content_
+Content optimisation
+.Pq Search Console + Gemini + page fetch, composed
+.It Sy whoami , caravelamcp_status
+Introspection: what is configured, and what is ready.
+No prefix; no API call unless asked.
+.El
+.Ss Authentication
+Most tools authenticate with a single shared OAuth 2.0 credential.
+Run
+.Xr caravelamcp-authenticate 1
+once, from a machine with a web browser, to grant consent for every
+scope; the resulting token is cached and refreshed automatically
+thereafter.
+The affected families are
+.Sy gsc_ , ga4_ , gtm_ , ads_ , gbp_ , gcal_ , yt_
+and
+.Sy support_ .
+.Pp
+Every one of those tools accepts an optional
+.Ic account
+argument selecting which configured Google account's token to use.
+Omitted, it uses the
+.Cm DefaultAccount
+from
+.Xr caravelamcp.conf 5
+.Pq or the account named Dq default ,
+whose token is the flat
+.Pa ~/.config/caravelamcp/tokens.json .
+Grant consent for an additional account with
+.Ql caravelamcp-authenticate --account Ar name .
+.Pp
+The
+.Sy psi_
+and
+.Sy gemini_
+families use a plain Google API key instead
+.Pq no OAuth, no consent flow ;
+see
+.Cm PagespeedApiKey
+and
+.Cm GeminiApiKey
+in
+.Xr caravelamcp.conf 5 .
+The
+.Sy bwt_
+family uses a Microsoft API key
+.Pq Cm BingWebmasterApiKey .
+The
+.Sy trends_
+family uses no authentication at all.
+.Ss Configuration
+Every setting is resolved through environment variables, an optional
+configuration file, an optional directory of permission-checked secret
+files, and built-in defaults, in that priority order.
+This is documented in full in
+.Xr caravelamcp.conf 5 .
+The
+.Sx ENVIRONMENT
+and
+.Sx FILES
+sections below summarise it.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Cm serve
+Force MCP server mode even when standard input is a terminal.
+Rarely needed: an MCP client that spawns
+.Nm
+with no arguments already gets server mode, because its standard input
+is a pipe.
+.It Fl -json
+.Pq CLI mode only
+Write the tool's result to standard output as one JSON object \(em byte
+for byte what an MCP client receives in
+.Va structuredContent ,
+never abbreviated \(em instead of the human-readable table.
+A failing tool prints
+.Ql {"error": { ... }}
+and exits non-zero.
+May appear anywhere on the command line.
+.It Fl h , Fl -help
+Print a short usage summary to standard error and exit.
+As the first argument it summarises the command tree; after a
+.Ar command
+or
+.Ar subcommand
+it prints that item's help
+.Pq description and generated flags .
+Does not start the server.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man Op Ar section
+Write a manual page, in
+.Xr mdoc 7
+source form, to standard output and exit.
+With no argument, this page
+.Pq Xr caravelamcp 1 ;
+.Ql --man 5
+for
+.Xr caravelamcp.conf 5
+and
+.Ql --man 7
+for
+.Xr caravelamcp 7 .
+The pages are embedded in the binary at build time, so they are available
+even when nothing is installed:
+.Pp
+.Dl $ caravelamcp --man | mandoc | less
+.El
+.Sh COMMANDS
+In command-line mode the grammar follows the pattern set by package
+managers such as
+.Xr zypper 8
+\(em a family, then a verb, then flags:
+.Pp
+.Dl Nm Oo Fl -json Oc Oo Ar account Oc Ar command Oo Ar subcommand Oc Oo Ar option ... Oc Oo Ar arg ... Oc
+.Pp
+.Bl -tag -width "subcommand" -offset indent
+.It Ar account
+The first token, and only if it names a configured account
+.Pq Sx Authentication .
+Omitted, the
+.Cm DefaultAccount
+is used.
+.It Ar command
+A service family
+.Pq Sy gsc , ga4 , gtm , ads , gbp , gcal , trends , psi , gemini , yt , support , bwt , research , content
+or a top-level command:
+.Cm whoami , Cm status , Cm help , Cm version , Cm serve .
+Given alone, a family lists its subcommands.
+.It Ar subcommand
+The verb: a tool's name without the family prefix, hyphens for
+underscores \(em
+.Sy gsc_search_analytics
+is
+.Ql gsc search-analytics .
+.It Ar option
+A tool argument, written
+.Fl -name Ar value
+or
+.Fl -name Ns = Ns Ar value .
+The flags are generated from the tool's argument schema, so they match
+the MCP field names one for one:
+.Va site_url
+becomes
+.Fl -site-url .
+A list field
+.Pq Va dimensions
+may be repeated or given comma-separated; a boolean is a bare
+.Fl -flag ;
+a structured field
+.Pq a filter object
+is passed as raw JSON to
+.Fl -name Ns -json Ar string .
+.It Ar arg
+A bare positional fills the tool's principal field
+.Pq for most tools its first string argument ,
+so
+.Ql gsc search-analytics sc-domain:example.com
+is
+.Ql gsc search-analytics --site-url sc-domain:example.com .
+.El
+.Ss Navigation
+The point of the command mode is to make the surface discoverable without
+this page:
+.Bl -tag -width Ds -compact -offset indent
+.It Ic caravelamcp
+List the command families and top-level commands.
+.It Ic caravelamcp Ar command
+List that family's subcommands, one line each.
+.It Ic caravelamcp help Oo Ar command Oo Ar subcommand Oc Oc
+The same tree, or one item's full help.
+.It Ic caravelamcp Ar ... Fl -help
+Equivalent, at any level.
+.El
+Add
+.Fl -json
+to any of these to get the tree, or a tool's flag list, as a
+machine-readable manifest instead of text.
+.Ss Output
+Without
+.Fl -json ,
+a result with a single array of objects is drawn as a table \(em columns
+are the union of the first rows' keys, long cells are truncated, and the
+table may be summarised; scalar results print as
+.Ql key: value .
+This is the only mode that abbreviates.
+With
+.Fl -json ,
+the result is written whole, as the one JSON object the MCP client would
+receive, with nothing on standard output but that object.
+Verbose and warning output always goes to standard error.
+.Ss Shaping the result
+The list and report subcommands accept
+.Fl -fields Ar path
+.Pq repeatable or comma-separated: a dot-path projection, e.g. Ql rows.clicks
+and
+.Fl -view Cm summary
+.Pq cap every array in the result at ten items, with a Va truncated No note ;
+.Fl -view Cm full
+is the default.
+These apply after the tool runs and shape both the table and the
+.Fl -json
+object.
+See
+.Sx TOOL OUTPUT CONVENTIONS
+in
+.Xr caravelamcp 7 .
+.Ss Other conveniences
+The Search Console subcommands accept
+.Fl -site Ar substring
+in place of
+.Fl -site-url ,
+resolved against the account's verified properties.
+Every subcommand that changes remote state accepts
+.Fl -dry-run :
+it makes no call and prints
+.Ql {"dry_run": true, "would": ..., "args_echo": ...} ,
+so
+.Ql caravelamcp gsc submit-sitemap --site example --feedpath ... --dry-run
+shows what would happen without doing it.
+.Sh TOOLS
+Tool arguments are passed by the MCP client as a JSON object; the
+summaries below name the significant fields.
+The list and report tools
+.Pq gsc_search_analytics, ga4_run_report, the yt_ and gtm_ lists, ...
+also accept
+.Ar fields
+.Pq dot-path projection
+and
+.Ar view Ns = Ns Ql summary
+.Pq cap arrays at 10 ;
+see
+.Sx TOOL OUTPUT CONVENTIONS
+in
+.Xr caravelamcp 7 .
+.Ss Google Search Console Pq Sy gsc_
+Every tool here that targets one property takes either
+.Ar site_url
+.Pq the exact Ql sc-domain:example.com No or Ql https://example.com/
+or
+.Ar site ,
+a distinctive substring matched against the account's verified properties
+\(em an error if it matches none or several.
+The state-changing tools
+.Pq Sy gsc_submit_sitemap , gsc_delete_sitemap , gsc_add_site , gsc_delete_site
+additionally accept
+.Ar dry_run
+.Pq Sx Previewing a write in Xr caravelamcp 7 .
+.Bl -tag -width Ds -compact
+.It Sy gsc_list_sites
+Every Search Console property this account can access.
+.It Sy gsc_search_analytics
+Query Search Analytics.
+Returns
+.Ql {rows: [{keys, clicks, impressions, ctr, ctr_pct, position}], row_count} ,
+with
+.Va ctr
+rounded to four places and
+.Va position
+to two.
+Give
+.Ar range
+.Pq Ql last_28_days , last_quarter , ytd , No an explicit Ql YYYY-MM-DD..YYYY-MM-DD , No ...
+instead of
+.Ar start_date Ns / Ns Ar end_date .
+.Ar compare_to
+.Pq Ql previous No or another range spec
+adds
+.Va previous , delta No and Va delta_pct
+to every row plus the two windows.
+Note the Search Console lag of two to three days and its 16-month
+retention.
+.Ar dimensions
+is any of
+.Ql query , page , country , device , date , searchAppearance .
+.Ar filters
+applies dimension conditions
+.Pq Ql contains , equals , includingRegex No and so on, ANDed ;
+.Ar search_type , data_state , aggregation_type
+and
+.Ar start_row
+map to the API fields of the same name.
+.It Sy gsc_search_analytics_batch
+Several
+.Sy gsc_search_analytics
+queries against one
+.Ar site_url
+in a single call \(em
+.Ar queries
+is a list of arg objects.
+A query that fails is returned as
+.Ql {spec, error} ;
+the rest still run.
+.It Sy gsc_list_sitemaps
+Submitted sitemaps for a property.
+.It Sy gsc_inspect_url
+Run the URL Inspection API: indexing status, mobile usability and so on.
+.It Sy gsc_inspect_url_batch
+The same for up to 50
+.Ar inspection_urls
+in one call; requests run in sequence and one failure does not lose the
+rest.
+.It Sy gsc_submit_sitemap , gsc_delete_sitemap
+Submit (or resubmit) a sitemap, or remove one.
+Reversible; each needs
+.Ql "confirm": true .
+.It Sy gsc_add_site , gsc_delete_site
+Add a property to, or remove one from, the Search Console account.
+.Sy gsc_add_site
+leaves it unverified
+.Pq no data until ownership is verified separately ;
+.Sy gsc_delete_site
+loses access to the property's data until it is re-added and re-verified.
+Each needs
+.Ql "confirm": true .
+.El
+.Ss Bing Webmaster Tools Pq Sy bwt_
+.Bl -tag -width Ds -compact
+.It Sy bwt_list_sites
+Every site verified in this Bing Webmaster Tools account.
+Per-site verification tokens are stripped from the result.
+.It Sy bwt_get_query_stats
+Clicks, impressions and average position for a site's top queries,
+updated weekly by Bing.
+.It Sy bwt_get_url_traffic_info
+Index traffic for one page.
+A
+.Ql domain:
+prefix on
+.Ar url
+gives whole-domain traffic instead.
+.It Sy bwt_get_crawl_stats
+Pages crawled, HTTP status breakdown and index and inlink counts for
+the last six months, updated daily.
+.El
+.Ss Google Analytics 4 Pq Sy ga4_
+.Bl -tag -width Ds -compact
+.It Sy ga4_list_account_summaries
+Every GA4 account and property this account can access.
+.Ar name_contains
+keeps only those whose display name matches
+.Pq case-insensitive .
+.It Sy ga4_get_metadata
+The dimensions and metrics valid for a
+.Ar property_id
+\(em API names, descriptions, categories, and the property's custom
+definitions.
+Query it first to get exact field names for
+.Sy ga4_run_report .
+.It Sy ga4_run_report
+Run a report.
+.Ar property_id
+is the bare number, e.g.
+.Ql 123456789 .
+.Ar range
+.Pq Ql last_28_days , No ...
+replaces
+.Ar start_date Ns / Ns Ar end_date ;
+.Ar compare_to
+adds a second period, and GA4 tags each row with a
+.Ql dateRange
+dimension
+.Pq Ql date_range_0 No current, Ql date_range_1 No previous .
+.Ar dimension_filter
+and
+.Ar metric_filter
+take a GA4
+.Sy FilterExpression
+object;
+.Ar order_bys , metric_aggregations , offset
+and explicit
+.Ar date_ranges
+are passed through to the Data API.
+.It Sy ga4_run_pivot_report
+A crosstab report;
+.Ar pivots
+is one or more GA4
+.Sy Pivot
+objects.
+.It Sy ga4_run_realtime_report
+Active users right now.
+.El
+.Ss Google Tag Manager Pq Sy gtm_
+.Bl -tag -width Ds -compact
+.It Sy gtm_list_accounts
+Every GTM account this user can access.
+.It Sy gtm_list_containers
+Containers in an account.
+.It Sy gtm_list_workspaces
+Workspaces in a container.
+.It Sy gtm_list_tags , gtm_list_triggers
+Tags or triggers in a workspace.
+.It Sy gtm_list_versions
+Published and saved versions of a container.
+.El
+.Ss Google Ads Pq Sy ads_
+Requires
+.Cm GoogleAdsDeveloperToken .
+.Bl -tag -width Ds -compact
+.It Sy ads_list_accessible_customers
+Every Ads customer ID this refresh token can access.
+.It Sy ads_run_gaql
+Run a raw GAQL query against one customer account.
+.El
+.Ss Google Business Profile Pq Sy gbp_
+Returns placeholder data unless
+.Cm GoogleBusinessProfile_MockMode
+is
+.Cm NO
+.Pq see BUGS .
+.Bl -tag -width Ds -compact
+.It Sy gbp_list_accounts
+Business Profile accounts this user manages.
+.It Sy gbp_list_locations
+Locations under an account.
+.It Sy gbp_get_unreplied_reviews
+Reviews for a location with no owner reply yet.
+.El
+.Ss Google Trends Pq Sy trends_
+No authentication.
+Depends on undocumented endpoints
+.Pq see BUGS .
+.Bl -tag -width Ds -compact
+.It Sy trends_interest_over_time
+Interest scores
+.Pq 0 Ns \(en Ns 100
+over time for up to five keywords.
+.It Sy trends_related_queries
+Rising and top related search queries for a keyword.
+.It Sy trends_trending_now
+Today's trending searches for a country, via the
+.Pa trends.google.com/trending
+RSS feed.
+.El
+.Ss Google Calendar Pq Sy gcal_
+.Bl -tag -width Ds -compact
+.It Sy gcal_list_calendars
+Every calendar this account can access.
+.It Sy gcal_list_events
+Upcoming events.
+.Ar time_min
+and
+.Ar time_max
+are RFC 3339 timestamps.
+.It Sy gcal_create_event
+Create an event.
+.Ar start
+and
+.Ar end
+are RFC 3339 datetimes.
+.El
+.Ss PageSpeed Insights Pq Sy psi_
+Requires
+.Cm PagespeedApiKey
+or
+.Cm GoogleApiKey .
+.Bl -tag -width Ds -compact
+.It Sy psi_core_web_vitals
+Real-user Core Web Vitals from CrUX field data, for the page and for the
+whole origin.
+Each of
+.Va lcp , inp , cls , fcp , ttfb
+is returned as
+.Ql { "p75": N, "unit": "ms" | "score", "rating": "good" | "needs-improvement" | "poor" } .
+.Ar strategy
+is
+.Ql mobile
+or
+.Ql desktop .
+.It Sy psi_lighthouse_report
+Lab Lighthouse scores
+.Pq performance, SEO, accessibility, best practices
+and the lab-measured Core Web Vitals audits.
+.El
+.Ss Gemini Pq Sy gemini_
+Requires
+.Cm GeminiApiKey
+or
+.Cm GoogleApiKey ,
+on a project with the Generative Language API enabled.
+.Bl -tag -width Ds -compact
+.It Sy gemini_generate_content
+Generate text.
+.Ar model
+is e.g.
+.Ql gemini-2.0-flash
+or
+.Ql gemini-1.5-pro .
+.It Sy gemini_analyze_seo_content
+Review content for on-page SEO against a
+.Ar target_keyword .
+Pass
+.Ar content ,
+or a
+.Ar url
+to fetch and review
+.Pq same fetch policy as the Sy content_ No tools .
+.El
+.Ss YouTube Data API Pq Sy yt_
+.Bl -tag -width Ds -compact
+.It Sy yt_search_videos
+Search videos.
+.Ar order
+is
+.Ql relevance , date , viewCount , rating No or Ql title .
+.It Sy yt_get_channel_stats
+Subscriber, view and video counts, plus snippet, for a channel.
+.It Sy yt_list_channel_videos
+A channel's uploads, most recent first.
+.It Sy yt_get_video_stats
+View, like and comment counts, duration and snippet for one video.
+.It Sy yt_list_video_comments
+Top-level comment threads on a video, most relevant first.
+.El
+.Ss Google Cloud Support Pq Sy support_
+.Bl -tag -width Ds -compact
+.It Sy support_list_cases
+Support cases under
+.Ql projects/ Ns Ar PROJECT_NUMBER
+or
+.Ql organizations/ Ns Ar ORG_ID .
+.It Sy support_get_case
+One case by name.
+.It Sy support_search_case_classifications
+Valid classification IDs for
+.Sy support_create_case .
+.It Sy support_create_case
+Open a case.
+Requires a paid support subscription
+.Pq see BUGS .
+.It Sy support_list_case_comments , support_add_case_comment
+Read or post on a case's comment thread.
+.El
+.Ss Topic research Pq Sy research_
+Composed tools \(em they call the Search Console, Trends and Gemini
+services above and add no new credential or scope.
+.Bl -tag -width Ds -compact
+.It Sy research_topic_gaps
+Article opportunities from a property's Search Console data:
+.Ar site_url
+queries ranking on page two
+.Pq a push could reach page one
+or ranking near the top but under-clicked
+.Pq the title or description needs work .
+.Ar seed_keywords
+.Pq up to 5
+cross-references the gaps against Google Trends rising queries.
+.Ar days
+.Pq default 90
+and
+.Ar min_impressions
+.Pq default 30
+bound the search.
+.It Sy research_seasonality
+For each of
+.Ar keywords
+.Pq 1\(en5 ,
+the month interest peaks in \(em from a five-year Trends series \(em and
+the month to publish or refresh by.
+.It Sy research_question_harvest
+Question phrasings around
+.Ar keyword :
+Trends related searches expanded into natural questions by Gemini.
+Google's
+.Dq People also ask
+has no API, so these are suggestions, not verified SERP data; without a
+Gemini key the tool returns the related searches alone.
+.El
+.Ss Content optimisation Pq Sy content_
+Composed tools \(em Search Console, Gemini and a plain HTTP fetch of the
+pages named in the arguments
+.Pq identifying User-Agent, 15 s timeout, 2 MiB cap, http and https only ;
+no new credential or scope.
+.Bl -tag -width Ds -compact
+.It Sy content_brief
+A brief for
+.Ar target_keyword :
+fetches
+.Ar competitor_urls
+.Pq up to 5 ,
+summarises each
+.Pq title, length, H2 outline
+and asks Gemini for title options, a meta description, a target length,
+an outline, entities to cover and questions to answer.
+Without a Gemini key it returns the competitor analysis alone.
+.It Sy content_cannibalization
+Queries for which more than one page of
+.Ar site_url
+earns Search Console impressions \(em the pages compete.
+Reports the click and impression split, a severity, and which page to
+consolidate into.
+.It Sy content_internal_links
+Pages of
+.Ar site_url
+that should link to
+.Ar target_page_url ,
+found by Search Console query-vocabulary overlap; an optional Gemini
+pass adds a relevance note per candidate.
+.El
+.Ss Introspection
+.Bl -tag -width Ds -compact
+.It Sy whoami
+The resolved configuration: config directory, default account, every
+configured account, the API keys that are loaded
+.Pq by name, never the value ,
+the OAuth scopes requested, and the selected account's token
+.Pq scopes and expiry, never the token itself .
+Makes no API call.
+.It Sy caravelamcp_status
+Per tool family:
+.Ql {family, auth, credential_present, ready, detail} .
+For an OAuth family
+.Sy ready
+means the token is present and carries the family's scope; for an
+API-key family it means the key is set.
+Static \(em no API call \(em unless
+.Ar probe
+is true, which then attaches a live one-read-per-family
+.Xr caravelamcp-smoketest 1
+run under
+.Ql probe .
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev CARAVELAMCP_CONFIG_DIR
+Replaces the two-directory
+.Pq Pa /etc/caravelamcp , Pa ~/.config/caravelamcp
+configuration search with a single directory.
+.It Ev XDG_CONFIG_HOME
+If set, replaces
+.Pa ~/.config
+in the per-user configuration path.
+.It Ev CARAVELAMCP_TRENDS_NO_CACHE
+If set to any non-empty value, the
+.Sy trends_
+and
+.Sy research_
+tools skip the per-day on-disk cache
+.Pq Sx FILES
+and always call Google Trends live.
+.El
+.Pp
+Every directive in
+.Xr caravelamcp.conf 5
+also has an environment-variable spelling that takes precedence over the
+file:
+.Ev GOOGLE_CLIENT_SECRETS_FILE ,
+.Ev CARAVELAMCP_TOKENS_FILE ,
+.Ev GOOGLE_API_KEY ,
+.Ev PAGESPEED_API_KEY ,
+.Ev GEMINI_API_KEY ,
+.Ev GOOGLE_ADS_DEVELOPER_TOKEN ,
+.Ev GOOGLE_ADS_LOGIN_CUSTOMER_ID ,
+.Ev GBP_MOCK_MODE ,
+.Ev DEFAULT_ACCOUNT ,
+.Ev BING_WEBMASTER_API_KEY .
+See
+.Xr caravelamcp.conf 5
+for each one's meaning and default.
+.Ev GOOGLE_CLIENT_SECRETS_FILE
+and
+.Ev CARAVELAMCP_TOKENS_FILE
+set the paths for the
+.Dq default
+account only; other accounts are configured with an
+Ar account Ns @
+name prefix (see caravelamcp.conf(5)).
+.Pp
+Yahoo has no counterpart tool family: Yahoo Search has been served by
+Bing since 2010 and the Yahoo BOSS API was retired in 2016, so
+.Sy bwt_
+is the closest this server comes to Yahoo data.
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/caravelamcp.conf
+Per-user configuration file.
+Optional.
+See
+.Xr caravelamcp.conf 5 .
+.It Pa ~/.config/caravelamcp/chaves/
+Per-user secret store, one value per file, permissions enforced.
+.It Pa ~/.config/caravelamcp/{client_secrets.json,tokens.json}
+OAuth client secret and token cache for the
+.Dq default
+account.
+The token contains a live refresh token; mode
+.Li 0600 .
+.It Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar name Ns /
+Per-account client secret and token cache, when more than one Google
+account is configured.
+.It Pa ~/.cache/caravelamcp/trends/
+Per-day cache of Google Trends responses, shared by the
+.Sy trends_
+and
+.Sy research_
+tools.
+Safe to delete; see
+.Ev CARAVELAMCP_TRENDS_NO_CACHE .
+.It Pa /etc/caravelamcp/
+System-wide base for all of the above.
+.It Pa PREFIX/share/doc/caravelamcp/caravelamcp.conf.example
+Annotated example configuration, installed by
+.Ql make install .
+.El
+.Sh EXIT STATUS
+In server mode
+.Nm
+exits 0 on a clean shutdown and 1 if it fails to start or the MCP
+transport returns a fatal error; detail is on standard error.
+A successful
+.Fl -help , Fl -version No or Fl -man
+also exits 0.
+.Pp
+In command-line mode the exit status carries the error class, so a script
+can branch on it without parsing the message:
+.Bl -column -offset indent "Sy 0" "Sy API_NOT_ENABLED"
+.It Sy 0  Ta success
+.It Sy 1  Ta Sy UPSTREAM Ta an unclassified upstream failure
+.It Sy 2  Ta Sy AUTH Ta missing, expired or insufficiently scoped credentials
+.It Sy 3  Ta Sy QUOTA , RATE_LIMIT Ta the API is throttling; retry later
+.It Sy 4  Ta Sy API_NOT_ENABLED Ta the API or its billing is not enabled for the project
+.It Sy 5  Ta Sy NOT_FOUND Ta the named resource does not exist or is not visible
+.It Sy 6  Ta Sy BAD_REQUEST Ta the arguments were rejected \(em also for an unknown command or flag
+.El
+.Pp
+The same class appears in the
+.Va error.code
+field of a
+.Fl -json
+failure and of an MCP
+.Va isError
+result; see
+.Sx ERRORS
+in
+.Xr caravelamcp 7 .
+.Sh EXAMPLES
+Register the server with an MCP client
+.Pq here, Claude Code :
+.Bd -literal -offset indent
+$ claude mcp add caravelamcp --scope user -- /usr/bin/caravelamcp
+.Ed
+.Pp
+With configuration centralised under
+.Pa ~/.config/caravelamcp/ ,
+the client entry needs no environment block.
+.Pp
+Smoke-test one tool without an MCP client, feeding raw JSON-RPC on
+standard input:
+.Bd -literal -offset indent
+$ { printf '%s\en' \e
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \e
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \e
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gsc_list_sites","arguments":{}}}'
+    sleep 5
+  } | caravelamcp
+.Ed
+.Pp
+The trailing
+.Ql sleep
+gives network-bound tool calls time to finish before standard input
+closes.
+.Pp
+Explore the tools from a shell:
+.Bd -literal -offset indent
+$ caravelamcp                       # the command families
+$ caravelamcp gsc                   # the gsc subcommands
+$ caravelamcp gsc search-analytics --help
+$ caravelamcp gsc list-sites        # a table
+.Ed
+.Pp
+Run one tool for a script, taking the whole result as JSON:
+.Bd -literal -offset indent
+$ caravelamcp --json gsc search-analytics \e
+    --site-url sc-domain:example.com \e
+    --range last-28-days --compare-to previous \e
+    | jq '.rows[] | select(.delta.clicks < 0)'
+.Ed
+.Pp
+Select a non-default account with a leading positional, and branch on the
+error class:
+.Bd -literal -offset indent
+$ caravelamcp acme ga4 run-report --property-id 123456789 \e
+    --range last-7-days --json > report.json || \e
+  case $? in 2) echo 'reauthenticate';; 4) echo 'enable the API';; esac
+.Ed
+.Sh DIAGNOSTICS
+Configuration warnings are documented in
+.Xr caravelamcp.conf 5 .
+Every tool failure is returned as a classified error \(em an MCP result
+with
+.Va isError
+true and a
+.Va structuredContent
+of
+.Ql {"error": {"code", "message", "retryable", "hint"}} ;
+the server keeps running.
+See
+.Sx ERRORS
+in
+.Xr caravelamcp 7
+for the
+.Va code
+values.
+A Search Console write tool called without
+.Ql "confirm": true
+returns
+.Do
+gsc <op> changes Search Console account state; pass \(dqconfirm\(dq: true
+to proceed
+.Dc
+and does nothing.
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+.Rs
+.%T Model Context Protocol specification
+.%U https://modelcontextprotocol.io
+.Re
+.Sh STANDARDS
+The server implements the Model Context Protocol over a stdio
+transport.
+OAuth flows follow
+.%T RFC 6749 .
+Configuration paths follow the XDG Base Directory Specification.
+.Sh HISTORY
+.Nm
+began as a 1:1 Go port of a Python MCP server,
+.Nm google-marketing-mcp ,
+to remove a class of dependency-resolution bug the Python deployment
+suffered.
+It was renamed
+.Nm
+in 2026-08 when Bing Webmaster Tools support was added and the scope
+stopped being Google-only.
+The Python implementation was retired in 2026-09, when Gmail, Drive and
+Maps also moved to their own binaries and the
+.Ic account
+argument added support for more than one Google account.
+Later that month the Search Console and Analytics tools were deepened:
+sitemap and property management
+.Pq Sy gsc_submit_sitemap No and friends ,
+batch URL inspection, filtered and paged Search Analytics, GA4
+.Sy ga4_get_metadata
+and pivot reports.
+The
+.Sy research_
+and
+.Sy content_
+families were then added \(em topic gaps, seasonality and question
+harvesting; content briefs, keyword-cannibalization reports and
+internal-link suggestions \(em composing those services for editorial
+work.
+.Pp
+Also in 2026-09 every tool failure became a classified error
+.Pq Sx ERRORS in Xr caravelamcp 7 ,
+and the same binary gained the command-line front end described under
+.Sx COMMANDS ,
+so the tools can be driven from a shell and not only by an MCP client.
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.
+.Sh BUGS
+The
+.Sy bwt_
+family has never been exercised against a live Bing Webmaster Tools
+account; its request shapes were taken from Microsoft's published
+reference only.
+.Pp
+The
+.Sy trends_
+family depends on undocumented Google endpoints
+.Pq no official Trends API exists in any language
+and may break without warning if Google changes them.
+.Pp
+.Sy gbp_
+tools return placeholder data until
+.Cm GoogleBusinessProfile_MockMode
+is set to
+.Cm NO ,
+which additionally requires Google to approve real Business Profile API
+access for the account.
+.Pp
+.Sy ads_
+tools require a developer token
+.Pq Cm GoogleAdsDeveloperToken
+that Google issues only after review.
+.Pp
+.Sy support_create_case
+and
+.Sy support_add_case_comment
+require a paid Google Cloud support subscription; the read-only
+.Sy support_
+tools work without one.
+.Pp
+Gmail
+.Pq full mailbox ,
+Google Drive
+.Pq full read-write
+and Google Maps Platform are served by their own binaries:
+.Xr mailmcp 1 ,
+.Xr drivemcp 1
+and
+.Xr mapsmcp 1 .
+.Pp
+No official Google API exists for real
+.Pf google.com Ns No search results, for rich-result eligibility, or for AI
+Overviews; those capabilities are therefore absent, not merely
+unimplemented.

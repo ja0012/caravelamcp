@@ -1,0 +1,18 @@
+# credentials — never commit
+.tokens.json
+.tokens.json*
+client_secrets.json
+client_secret*.json
+google-ads.yaml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Go build output
+/GOLANG/bin/
+
+# Claude Code local state
+.claude/settings.local.json

@@ -1,0 +1,406 @@
+.Dd September 7, 2026
+.Dt CARAVELAMCP 7
+.Os
+.Sh NAME
+.Nm caravelamcp
+.Nd overview of the caravelamcp Model Context Protocol server family
+.Sh DESCRIPTION
+.Nm
+is a family of Model Context Protocol
+.Pq MCP
+servers that expose Google and Bing marketing, SEO and productivity APIs
+as tools an MCP client
+.Pq Claude Code, an agent runtime
+can call.
+Each server speaks MCP over a stdio transport: it reads JSON-RPC requests
+on standard input and writes JSON-RPC responses on standard output, and
+is spawned as a subprocess by the client.
+All human-readable output goes to standard error; standard output is the
+protocol channel and nothing else may write to it.
+.Pp
+Each binary is also a command-line client for its own tools \(em see
+.Sx COMMAND-LINE MODE .
+.Pp
+This page describes the concepts shared by every binary.
+For a specific program see its own manual page
+.Pq Sx SEE ALSO ;
+for the configuration file and secret store see
+.Xr caravelamcp.conf 5 .
+.Sh THE BINARY FAMILY
+.Bl -tag -width "caravelamcp-authenticate" -offset indent
+.It Xr caravelamcp 1
+The SEO and analytics server: Search Console, Bing Webmaster Tools,
+Analytics 4, Tag Manager, Ads, Business Profile, Trends, Calendar,
+PageSpeed Insights, Gemini, YouTube and Cloud Support, plus
+.Sy research_
+and
+.Sy content_
+families that compose them for editorial work.
+Read-heavy.
+The Search Console sitemap and property writes are reversible and each
+needs an explicit
+.Ql "confirm": true ;
+there is no irreversible operation.
+.It Xr mailmcp 1
+Gmail: read, send, reply, forward, drafts, labels, filters, message
+modification and the vacation responder.
+.It Xr drivemcp 1
+Google Drive: search, read, create, upload, edit, move, copy, share,
+revisions and comments.
+.It Xr mapsmcp 1
+Google Maps Platform: Places and Geocoding.
+Plain API key, no OAuth.
+.It Xr caravelamcp-authenticate 1
+The one-time interactive OAuth consent flow, shared by the three
+OAuth binaries.
+.El
+.Pp
+The programs are split apart rather than merged into one server for
+three reasons: the write-capable binaries need broader, riskier OAuth
+scopes that a read-only SEO server should not carry; a client can enable
+or disable one capability without touching the others; and
+.Xr mapsmcp 1 ,
+which needs no OAuth at all, stays small and independent.
+They are built from one Go module and share the packages under
+.Pa internal/ .
+.Sh COMMAND-LINE MODE
+Every binary serves two front ends over one tool registry.
+With no arguments and a non-terminal standard input \(em an MCP client
+spawned it \(em or with the explicit
+.Cm serve
+argument, it speaks MCP as described above.
+With a
+.Ar command
+argument it runs a single tool from a shell and prints the result:
+.Pp
+.Dl Ar binary Oo Fl -json Oc Oo Ar account Oc Ar command Oo Ar subcommand Oc Oo Ar option ... Oc
+.Pp
+The grammar follows the pattern of a package manager such as
+.Xr zypper 8 :
+a family
+.Pq Cm gsc , Cm gmail , Cm drive , Cm maps , No ...
+then a verb
+.Pq the tool name without its prefix, hyphenated ,
+then flags generated from the tool's argument schema so that they match
+the MCP field names one for one.
+An optional leading
+.Ar account
+positional
+.Pq Sx ACCOUNTS
+selects the credential;
+.Xr mapsmcp 1
+takes none.
+Running a binary or a family name alone lists what is below it, so the
+capability surface is discoverable without a manual page.
+.Pp
+The presentation is the only difference between the two front ends:
+.Bl -bullet -offset indent -compact
+.It
+Without
+.Fl -json ,
+a result is rendered for a terminal \(em a single array of objects as a
+table, other results as
+.Ql key: value
+\(em and this rendering may truncate cells or summarise long arrays.
+.It
+With
+.Fl -json ,
+the result is written whole as one JSON object, byte for byte what the
+MCP client receives in
+.Va structuredContent ,
+with nothing else on standard output.
+A failing tool writes
+.Ql {"error": { ... }}
+and sets a non-zero exit status whose value is the error class
+.Pq Sx ERRORS ;
+each program's
+.Sx EXIT STATUS
+tabulates the codes.
+.It
+.Fl -fields
+and
+.Fl -view
+.Pq Sx TOOL OUTPUT CONVENTIONS
+shape both.
+.El
+Every tool is reachable both ways; nothing is CLI-only or MCP-only.
+.Sh SHARED CONFIGURATION
+Every binary resolves its settings the same way, through
+.Xr caravelamcp.conf 5 :
+an environment variable, then a permission-checked secret file under
+.Pa ~/.config/caravelamcp/chaves/ ,
+then
+.Pa ~/.config/caravelamcp/caravelamcp.conf ,
+then a system-wide
+.Pa /etc/caravelamcp/
+copy of either, then a built-in default.
+Environment variables win so that a value already set in an MCP client's
+entry is never overridden by a file added later.
+.Pp
+One configuration tree serves the whole family.
+A setting meant for a single binary
+.Pq for example Ev ALLOW_DESTRUCTIVE No for Xr drivemcp 1 only
+belongs in that binary's environment in the MCP client, not in the
+shared file.
+.Sh AUTHENTICATION
+The OAuth binaries share one credential per account: one client secret,
+one refresh token, one consent screen covering every scope any of them
+needs.
+.Xr caravelamcp-authenticate 1
+performs the consent once and writes
+.Pa ~/.config/caravelamcp/tokens.json ,
+which the servers then refresh on their own.
+.Pp
+The scope list is fixed in the code
+.Pq internal/config, Va Scopes .
+Adding or removing a scope does not break the running servers: the
+cached token keeps working for the scopes it already has, and only the
+tools that need the changed scope fail
+.Pq with Dq insufficient authentication scopes
+until
+.Xr caravelamcp-authenticate 1
+is run again.
+One re-authentication covers every pending scope change at once.
+.Pp
+.Xr mapsmcp 1
+does not use this credential; it authenticates each call with a plain
+Maps Platform API key.
+.Sh ACCOUNTS
+Each OAuth tool takes an optional
+.Ic account
+argument choosing which Google account's token to use; a call that omits
+it uses the
+.Cm DefaultAccount
+from the configuration file, or the account named
+.Dq default .
+Every account has its own token file and its own one-time consent
+.Pq Ql caravelamcp-authenticate --account Ar name ;
+the scopes are the same for all of them.
+A single-account install needs no configuration \(em the flat
+.Pa ~/.config/caravelamcp/tokens.json
+is the
+.Dq default
+account.
+Both the OAuth credential and the API keys are per-account: a
+Ar account Ns @ Ns Ar Setting
+line in
+.Xr caravelamcp.conf 5
+overrides the un-prefixed default for that one account.
+The write-capable binaries
+.Pq Xr mailmcp 1 , Xr drivemcp 1
+do not expose the
+.Ic account
+argument yet
+.Pq they use the Cm DefaultAccount .
+.Sh DESTRUCTIVE OPERATIONS
+The write-capable binaries gate irreversible operations \(em permanent
+delete, empty trash, revoke sharing, public
+.Dq anyone
+links, delete a label.
+Such a tool is refused unless
+.Em both
+conditions hold:
+.Bl -enum -offset indent -compact
+.It
+.Cm AllowDestructive
+is
+.Cm yes
+.Pq directive, or Ev ALLOW_DESTRUCTIVE Ns = Ns Cm yes ;
+default is Cm no ,
+and
+.It
+the tool call carries
+.Ql "confirm": true .
+.El
+.Pp
+Reversible operations \(em move to trash, restore, archive, discard an
+unsent draft \(em are never gated.
+.Ss Previewing a write
+Every tool that changes remote state \(em sends mail, creates or deletes
+a file, submits a sitemap, adds or removes a Search Console property, and
+so on \(em accepts
+.Ar dry_run .
+With
+.Ql "dry_run": true
+the tool makes no API call and returns
+.Ql {"dry_run": true, "would": "<summary>", "args_echo": { ... }} ,
+so an agent can show the operator exactly what a call would do before
+committing to it.
+It is not offered on read tools or on trivially reversible toggles
+.Pq mark read, star, move to trash .
+.Sh TOOL OUTPUT CONVENTIONS
+A tool's result is serialised to JSON and placed in the MCP
+.Va structuredContent
+field, which at least one real client validates as a JSON
+.Em object .
+A tool that returned a bare array or a bare scalar at the top level was
+rejected by that client as a malformed result.
+Every service function therefore wraps its payload in an object with a
+descriptive key
+.Pq Ql {"messages": [ ... ]} , Ql {"content": "..."} ,
+never a bare
+.Ql [ ... ]
+or
+.Ql "..." .
+Generated API structs already serialise to an object and need no
+wrapping.
+.Pp
+Two more conventions:
+.Bl -tag -width Ds -offset indent
+.It Va has_more No / Va next_page_token
+A list result always carries a boolean
+.Va has_more .
+The opaque
+.Va next_page_token
+is present only when
+.Va has_more
+is true, so a caller that is not paginating never receives a token it
+will not use.
+.It Va warnings
+A result that partly succeeded \(em some sub-requests failed \(em
+carries a
+.Va warnings
+array of plain strings alongside the data, rather than failing the whole
+call.
+.It Ar fields No / Ar view
+A tool that can return a large list or report accepts
+.Ar fields
+.Pq keep only these dot paths, e.g. Ql ["rows.keys", "row_count"]
+and
+.Ar view
+.Pq Ql summary No caps every array at 10 and adds Va truncated ; Ql full No is the default .
+They are applied after the service call, on the way out, and combine.
+.El
+.Pp
+Floating-point fields are rounded for readability: Search Console
+.Va ctr
+to four places
+.Pq with a Va ctr_pct No 0\(en100 alongside
+and
+.Va position
+to two; CrUX Core Web Vitals are returned as
+.Ql { "p75": N, "unit": "ms"|"score", "rating": "good"|"needs-improvement"|"poor" } ,
+with the layout-shift value already divided to its real scale.
+.Sh ERRORS
+When a tool fails, every binary returns the same shape: an MCP result
+with
+.Va isError
+set to
+.Sy true
+and a
+.Va structuredContent
+of
+.Bd -literal -offset indent
+{"error": {"code": "...", "message": "...",
+           "retryable": true|false, "hint": "..."}}
+.Ed
+.Pp
+It is never a protocol-level error \(em the client always sees the tool
+call complete, with the classified failure in the body, so it can react.
+.Va code
+is one of:
+.Bl -tag -width "API_NOT_ENABLED" -offset indent -compact
+.It Sy AUTH
+The credential is missing, invalid, expired, or lacks the required
+scope. Run
+.Xr caravelamcp-authenticate 1 ,
+or set the API key.
+.It Sy QUOTA
+A daily or project quota is exhausted.
+.Sy retryable
+is false \(em waiting minutes will not help.
+.It Sy RATE_LIMIT
+A short-term throttle.
+.Sy retryable
+is true; back off a few seconds.
+.It Sy API_NOT_ENABLED
+The API, or its billing, is off for the Cloud project. Operator action.
+.It Sy NOT_FOUND
+The named resource does not exist.
+.It Sy BAD_REQUEST
+The arguments were rejected. Do not retry them unchanged.
+.It Sy UPSTREAM
+A provider 5xx, a transport failure, or anything unclassified.
+.Sy retryable
+is true only for a clear 5xx.
+.El
+.Pp
+The classification is done in
+.Pa internal/apierr ;
+the service packages' own error text is preserved in
+.Va message .
+In CLI mode
+.Pq Xr caravelamcp 1
+the
+.Va code
+also selects the process exit status.
+.Sh EXTENDING
+A service is a Go package under
+.Pa internal/services/ Ns Aq name
+that exports plain functions of the form
+.Fn "func(context.Context, XxxArgs) (any, error)" ,
+one per tool, plus an
+.Vt XxxArgs
+struct whose
+.Ql json
+and
+.Ql jsonschema
+tags become the tool's input schema.
+A server binary under
+.Pa cmd/ Ns Aq name
+registers those functions with
+.Fn mcp.AddTool
+and does nothing else.
+Heavy imports
+.Pq protobuf- or gRPC-based clients
+go inside the function, not at package scope, so process start-up stays
+under an MCP client's handshake timeout.
+.Pp
+A new binary that needs OAuth imports
+.Pa internal/auth
+and its scopes are added to
+.Va config.Scopes
+.Pq then the user re-authenticates ;
+one that needs only an API key does not.
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/
+The shared configuration tree.
+See
+.Xr caravelamcp.conf 5 .
+.It Pa /etc/caravelamcp/
+System-wide base, consulted below the per-user tree.
+.El
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5
+.Pp
+.Rs
+.%T Model Context Protocol specification
+.%U https://modelcontextprotocol.io
+.Re
+.Sh HISTORY
+The project began in 2026 as a Python MCP server,
+.Nm google-marketing-mcp ,
+was ported to Go and renamed
+.Nm
+when Bing support was added, and was broken into the present family of
+binaries in 2026-09.
+Multi-account support
+.Pq the Ic account No tool argument
+was added to
+.Xr caravelamcp 1
+later that month, followed by classified error results
+.Pq Sx ERRORS
+and the command-line front end
+.Pq Sx COMMAND-LINE MODE ,
+which every binary in the family shares.
+The Python implementation is retired.
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.

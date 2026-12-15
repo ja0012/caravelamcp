@@ -1,0 +1,367 @@
+.Dd September 7, 2026
+.Dt MAILMCP 1
+.Os
+.Sh NAME
+.Nm mailmcp
+.Nd Model Context Protocol server for Gmail
+.Sh SYNOPSIS
+.Nm
+.Op Cm serve
+.Nm
+.Op Fl -json
+.Cm gmail
+.Ar subcommand
+.Op Ar option ...
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Fl -man
+.Op Cm 5
+.Sh DESCRIPTION
+.Nm
+is a Model Context Protocol
+.Pq MCP
+server \(em with a command-line front end over the same tools \(em
+exposing 31 tools over Gmail under the
+.Sy gmail_
+name prefix: read and search, send, reply and forward, drafts, labels,
+filters, message modification and the vacation responder.
+.Pp
+Invoked with no arguments and no controlling terminal on standard input
+.Pq or with the explicit Cm serve No argument
+it speaks MCP over standard input and output; diagnostics go to standard
+error.
+Invoked with a
+.Cm gmail Ar subcommand
+it runs that one tool and writes the result to standard output \(em a
+table for a terminal, or the exact tool JSON with
+.Fl -json .
+See
+.Sx COMMANDS .
+.Pp
+It is one of the binaries split out of
+.Xr caravelamcp 1
+and shares that program's configuration
+.Pq Xr caravelamcp.conf 5
+and OAuth token under
+.Pa ~/.config/caravelamcp/ .
+.Ss Scope and re-authentication
+The shared token must carry the
+.Li https://mail.google.com/
+scope
+.Pq full mailbox access, including permanent delete
+and
+.Li https://www.googleapis.com/auth/gmail.settings.basic
+.Pq filters and vacation .
+Those replaced the narrower
+.Li gmail.modify
+and
+.Li gmail.send
+scopes in 2026-09; run
+.Xr caravelamcp-authenticate 1
+once to grant them.
+Until then most tools work on the old token; filters, the vacation
+responder and
+.Sy gmail_delete_permanently
+fail.
+.Ss Irreversible operations
+.Sy gmail_delete_permanently
+.Pq bypasses the trash
+and
+.Sy gmail_delete_label
+.Pq removes the label from every message
+are refused unless
+.Cm AllowDestructive
+is
+.Cm yes
+.Pq or Ev ALLOW_DESTRUCTIVE Ns = Ns Cm yes
+and the call passes
+.Ql "confirm": true .
+.Sy gmail_trash , gmail_untrash , gmail_archive
+and
+.Sy gmail_delete_draft
+.Pq a draft was never sent
+are not gated.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Cm serve
+Force MCP server mode even when standard input is a terminal.
+.It Fl -json
+.Pq CLI mode only
+Write the result as one JSON object \(em exactly what an MCP client
+receives \(em instead of a table.
+A failing tool prints
+.Ql {"error": { ... }}
+and exits non-zero.
+May appear anywhere on the command line.
+.It Fl h , Fl -help
+Print a usage summary to standard error and exit; after
+.Cm gmail Ar subcommand
+it prints that tool's help.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man Op Cm 5
+Print this page, or with the argument
+.Cm 5
+the
+.Xr caravelamcp.conf 5
+page.
+.El
+.Sh COMMANDS
+In command-line mode:
+.Pp
+.Dl Nm Oo Fl -json Oc Cm gmail Ar subcommand Oo Ar option ... Oc
+.Pp
+.Nm
+has one command family,
+.Cm gmail .
+Run
+.Ql mailmcp gmail
+for the list of subcommands, or
+.Ql mailmcp gmail Ar subcommand Fl -help
+for one tool's flags.
+Flag names match the MCP argument fields:
+.Va message_id
+is
+.Fl -message-id ,
+a list field
+.Pq Va message_ids
+may be repeated or comma-separated, a structured field is passed as raw
+JSON to
+.Fl -name Ns -json Ar string .
+A bare positional fills the tool's principal field, so
+.Ql mailmcp gmail search \(dqfrom:x@y.com is:unread\(dq
+works.
+The search subcommand also accepts
+.Fl -fields Ar path
+and
+.Fl -view Cm summary
+to trim the result
+.Pq Sx TOOL OUTPUT CONVENTIONS in Xr caravelamcp 7 .
+With
+.Fl -json
+the result, or a navigation listing, is written whole as one JSON
+document; without it, a human-readable table or key\(envalue view.
+The irreversible subcommands still require
+.Cm AllowDestructive
+and
+.Fl -confirm .
+Every subcommand that changes the mailbox
+.Pq send, reply, forward, drafts, labels, filters, vacation
+accepts
+.Fl -dry-run :
+it makes no call and prints
+.Ql {"dry_run": true, "would": ..., "args_echo": ...} .
+The reversible toggles
+.Pq mark read, star, archive, trash
+do not \(em just undo them.
+.Sh TOOLS
+.Ss Read
+.Bl -tag -width Ds -compact
+.It Sy gmail_search
+Messages matching a Gmail query, e.g.
+.Ql "from:x@y.com is:unread newer_than:7d" .
+Returns
+.Ql {messages, has_more, result_size_estimate} ;
+.Va next_page_token
+is added only when
+.Va has_more
+is true.
+.It Sy gmail_get_message
+One message: headers, snippet and decoded body.
+.It Sy gmail_get_thread
+Every message in a thread.
+.It Sy gmail_list_attachments , gmail_download_attachment
+The attachment parts of a message, and one attachment's bytes
+.Pq base64 .
+.It Sy gmail_list_history
+Mailbox changes since a
+.Ar start_history_id
+.Pq incremental sync .
+.El
+.Ss Send
+.Bl -tag -width Ds -compact
+.It Sy gmail_send
+Send a message:
+.Ar to , cc , bcc , subject , body ,
+optional
+.Ar html
+and
+.Ar attachments .
+.It Sy gmail_reply
+Reply in the same thread as
+.Ar message_id
+.Pq Ar reply_all No optional .
+.It Sy gmail_forward
+Forward a message, quoting the original.
+.El
+.Ss Drafts
+.Bl -tag -width Ds -compact
+.It Sy gmail_create_draft , gmail_update_draft
+Save or replace a draft
+.Pq the Sy gmail_send No fields .
+.It Sy gmail_list_drafts , gmail_send_draft , gmail_delete_draft
+List, send, or discard a draft.
+.El
+.Ss Modify
+.Bl -tag -width Ds -compact
+.It Sy gmail_modify_labels
+Add and/or remove label IDs on one or more messages
+.Pq Ar message_ids , add , remove ;
+batched when more than one.
+.It Sy gmail_mark_read , gmail_mark_unread , gmail_star , gmail_unstar , gmail_archive
+Toggle the
+.Li UNREAD , STARRED No and Li INBOX
+labels.
+.It Sy gmail_trash , gmail_untrash
+Move a message to the trash, or restore it.
+Reversible.
+.It Sy gmail_delete_permanently
+Delete a message forever.
+Irreversible.
+.El
+.Ss Labels
+.Bl -tag -width Ds -compact
+.It Sy gmail_list_labels , gmail_create_label
+List all labels, or create a user label.
+.It Sy gmail_delete_label
+Delete a user label
+.Pq removed from every message .
+Irreversible.
+.El
+.Ss Filters
+.Bl -tag -width Ds -compact
+.It Sy gmail_list_filters , gmail_create_filter , gmail_delete_filter
+List, create
+.Pq Ar from / to / subject No or raw Ar query , plus Ar add_label_ids / remove_label_ids ,
+or remove a filter.
+.El
+.Ss Settings
+.Bl -tag -width Ds -compact
+.It Sy gmail_get_vacation , gmail_set_vacation
+Read or set the vacation responder.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev CARAVELAMCP_TOKENS_FILE , Ev GOOGLE_CLIENT_SECRETS_FILE
+The shared OAuth token and client secret
+.Pq directives Cm TokensFile , ClientSecretsFile .
+.It Ev ALLOW_DESTRUCTIVE
+.Pq Cm yes | no , No default Cm no .
+Directive
+.Cm AllowDestructive .
+.It Ev CARAVELAMCP_CONFIG_DIR , Ev XDG_CONFIG_HOME
+See
+.Xr caravelamcp.conf 5 .
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/caravelamcp.conf
+Shared configuration file.
+.It Pa ~/.config/caravelamcp/tokens.json
+Shared OAuth token
+.Pq must carry the full Gmail scopes .
+.El
+.Sh EXIT STATUS
+In server mode, exit 0 on a clean shutdown and 1 if the server fails to
+start or the MCP transport returns a fatal error.
+In command-line mode the status carries the error class \(em 0 success,
+2
+.Sy AUTH ,
+3
+.Sy QUOTA Ns / Ns Sy RATE_LIMIT ,
+4
+.Sy API_NOT_ENABLED ,
+5
+.Sy NOT_FOUND ,
+6
+.Sy BAD_REQUEST
+.Pq or an unknown command or flag ,
+1 otherwise \(em as tabulated under
+.Sx EXIT STATUS
+in
+.Xr caravelamcp 1 .
+.Sh EXAMPLES
+Register with an MCP client, destructive tools enabled for this binary
+only:
+.Bd -literal -offset indent
+$ claude mcp add mailmcp --scope user \e
+    --env ALLOW_DESTRUCTIVE=yes -- /usr/bin/mailmcp
+.Ed
+.Pp
+Count today's unread mail from a shell:
+.Bd -literal -offset indent
+$ mailmcp --json gmail search "is:unread newer_than:1d" \e
+    | jq '.messages | length'
+.Ed
+.Sh DIAGNOSTICS
+Every failure is a classified error result \(em
+.Va isError
+true, and a
+.Va structuredContent
+of
+.Ql {"error": {"code", "message", "retryable", "hint"}} .
+See
+.Sx ERRORS
+in
+.Xr caravelamcp 7 .
+A filter, vacation or
+.Sy gmail_delete_permanently
+call before the token has the wide scopes yields
+.Va code Ns = Ns Sy AUTH
+with
+.Dq insufficient authentication scopes ;
+run
+.Xr caravelamcp-authenticate 1 .
+An irreversible tool returns an explanatory error unless
+.Cm AllowDestructive
+is on and
+.Ql confirm
+is true.
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+.Rs
+.%T Gmail API
+.%U https://developers.google.com/gmail/api/reference/rest
+.Re
+.Sh HISTORY
+The three read-only
+.Sy gmail_
+tools
+.Pq search, get, send
+lived inside
+.Xr caravelamcp 1
+until 2026-09, when the scopes were widened to full mailbox access and
+the family moved to this binary with 28 more tools.
+Later that month it gained classified error results and the command-line
+front end
+.Pq Sx COMMANDS ,
+in step with
+.Xr caravelamcp 1 .
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.
+.Sh BUGS
+The send, draft, filter, label, modify and vacation tools have not been
+exercised against the live API \(em the shared token still carries only
+the old
+.Li gmail.modify
+and
+.Li gmail.send
+scopes until
+.Xr caravelamcp-authenticate 1
+is re-run.
+Outgoing HTML mail is sent as
+.Li text/html
+without a
+.Li text/plain
+alternative part.

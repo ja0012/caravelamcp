@@ -1,0 +1,575 @@
+.Dd September 7, 2026
+.Dt CARAVELAMCP.CONF 5
+.Os
+.Sh NAME
+.Nm caravelamcp.conf ,
+.Nm chaves
+.Nd configuration file and secret store for
+.Xr caravelamcp 1
+and
+.Xr mapsmcp 1
+.Sh SYNOPSIS
+.Pa ~/.config/caravelamcp/caravelamcp.conf
+.Pp
+.Pa ~/.config/caravelamcp/chaves/
+.Pp
+.Pa /etc/caravelamcp/caravelamcp.conf
+.Sh DESCRIPTION
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1
+and
+.Xr mapsmcp 1
+read their settings from an optional plain-text configuration file and,
+for secret values, from a locked-down directory of one-value-per-file
+.Dq key files .
+Neither is required: a deployment that passes every setting through
+environment variables works with no files present.
+.Pp
+Two directories are consulted, a system-wide base and a per-user
+override:
+.Bl -tag -width Ds
+.It Pa /etc/caravelamcp/
+Shared, machine-wide settings.
+Only useful for non-secret values, or for secrets if
+.Xr caravelamcp 1
+is run as
+.Ar root
+(see
+.Sx The chaves directory
+below).
+.It Pa $XDG_CONFIG_HOME/caravelamcp/
+Per-user settings, normally
+.Pa ~/.config/caravelamcp/ .
+Overrides the system base.
+This is where secrets belong in practice.
+.El
+.Pp
+The environment variable
+.Ev CARAVELAMCP_CONFIG_DIR ,
+if set, replaces both directories with the single directory it names.
+.Ss Resolution order
+Each setting is resolved through the following layers, highest priority
+first; the first that provides a non-empty value wins.
+.Bl -enum -offset indent
+.It
+An environment variable
+.Pq e.g. Ev GOOGLE_API_KEY .
+For a per-account setting this applies to the
+.Cm DefaultAccount
+only \(em the environment has no way to express a per-account value.
+.It
+.Pa ~/.config/caravelamcp/chaves/ Ns Aq Ar name
+.It
+.Pa /etc/caravelamcp/chaves/ Ns Aq Ar name
+.It
+For a per-account setting: the
+Ar account Ns @ Ns Ar Setting
+line in
+.Pa ~/.config/caravelamcp/caravelamcp.conf
+.Pq and its Cm Include No fragments .
+.It
+The un-prefixed
+.Ar Setting
+line in the same file \(em a default that applies to every account \(em
+or, for a global directive, the directive line itself.
+.It
+.Pa /etc/caravelamcp/caravelamcp.conf
+.It
+A built-in default.
+Path settings default to a file of the obvious name under
+.Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar account Ns / .
+.El
+.Pp
+Environment variables win deliberately: a value already exported by the
+MCP client that launches the server is never silently overridden by a
+configuration file added later.
+The per-user file overrides the system file, and within a single file the
+last assignment of a name wins.
+.Ss Accounts
+An OAuth tool call may carry an
+.Ic account
+argument naming which Google account's credentials to use; when it does
+not, the
+.Cm DefaultAccount
+directive
+.Pq or the literal Dq default
+is used.
+Declare every account name in the
+.Cm Accounts
+directive
+.Pq space-separated ;
+an
+Ar account Ns @ Ns Ar Setting
+line naming an account that is not declared prints a warning and is
+skipped, so a mistyped account name is caught at load time rather than
+surfacing later as a missing-token error.
+.Pp
+Both the OAuth credential
+.Pq Cm ClientSecretsFile , TokensFile
+and the API keys are per-account.
+An
+Ar account Ns @ Ns Ar Setting
+line overrides the un-prefixed
+.Ar Setting
+for that one account.
+The OAuth files default to
+.Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar account Ns Pa /client_secrets.json
+and
+.Pa .../tokens.json ;
+the
+.Sy default
+account also accepts the flat
+.Pa ~/.config/caravelamcp/client_secrets.json
+and
+.Pa tokens.json
+(the pre-multi-account layout).
+Grant consent for an account with
+.Ql caravelamcp-authenticate --account Ar name ;
+see
+.Xr caravelamcp-authenticate 1 .
+.Ss File format
+.Pa caravelamcp.conf
+and every file it pulls in with
+.Cm Include
+are flat, in the style of
+.Xr rc.conf 5 :
+one
+.Dq Ar Name Ns = Ns Ar value
+per line, no section headers.
+.Bl -bullet -offset indent
+.It
+The
+.Ar Name
+carries the namespace, case-insensitively:
+.Bl -bullet -compact -offset indent
+.It
+a plain
+.Ar Directive
+is a global setting:
+.Cm DefaultAccount , Accounts No or Cm AllowDestructive .
+.It
+.Ar Service Ns _ Ns Ar Flag
+is a service flag \(em the only one is
+.Cm GoogleBusinessProfile_MockMode .
+.It
+.Ar account Ns @ Ns Ar Setting
+.Pq split on the first Ql @
+is a per-account credential; the same
+.Ar Setting
+with no
+.Ql account@
+prefix is a default for every account.
+.El
+.It
+The value may be wrapped in
+.Ql \&"
+double quotes
+.Ql \&"
+to keep a literal
+.Ql #
+or leading or trailing spaces; the quotes are removed.
+In an unquoted value a
+.Ql #
+preceded by whitespace begins a trailing comment and is discarded.
+.It
+A line whose first non-blank character is
+.Ql #
+or
+.Ql \&;
+is a comment.
+Blank lines are ignored.
+.It
+A line without an
+.Ql =
+is ignored with a warning; a
+Bq ...
+section header
+.Pq from the previous file format
+prints a warning and is skipped.
+.It
+.Cm Include Ar glob
+.Pq or Cm Include Ns = Ns Ar glob
+reads every matching file at that point.
+A relative
+.Ar glob
+is taken relative to the including file's directory; matches are
+processed in sorted order and Include loops are broken.
+.It
+An unrecognised name, or an
+Ar account Ns @
+prefix naming an undeclared account, prints a warning and is skipped
+.Pq see Sx DIAGNOSTICS .
+.El
+.Ss The chaves directory
+.Pa chaves/
+holds secrets, one per file, kept out of the main configuration file so
+that file can be shared or version-controlled without leaking
+credentials.
+.Po
+.Dq chaves
+is Portuguese for
+.Dq keys .
+.Pc
+A file in
+.Pa chaves/
+is one of:
+.Bl -tag -width Ds
+.It a scalar
+Its name is the setting
+.Pq directive spelling or environment-variable spelling
+and its content
+.Pq minus comment and blank lines, trimmed
+is the value, used verbatim.
+No quote stripping is applied.
+If zero or more than one non-blank line remains, the file is ignored.
+.It a Pa *.conf No fragment
+A file whose name ends in
+.Pa .conf
+is parsed with the same syntax as
+.Pa caravelamcp.conf ,
+so one file can carry a multi-field credential.
+.El
+.Pp
+Permissions are enforced the way
+.Xr ssh 1
+guards a private key.
+A file that is world-readable, world-writable or group-writable is
+skipped with a warning and never read.
+Group-readable is permitted, so a shared
+.Pa /etc/caravelamcp/chaves/
+file may be mode
+.Li 0640
+owned by
+.Ar root
+and a group.
+Recommended modes:
+.Li 0600
+for a file
+.Pq Li 0640 for a shared /etc copy
+and
+.Li 0700
+for the directory.
+.Pp
+Because every MCP client launches
+.Xr caravelamcp 1
+as the invoking user
+.Pq there is no service account ,
+a secret in
+.Pa /etc/caravelamcp/chaves/
+owned by
+.Ar root
+mode
+.Li 0600
+is unreadable by the server.
+Secrets therefore belong in
+.Pa ~/.config/caravelamcp/chaves/ ,
+where mode
+.Li 0600
+owned by that user is readable.
+.Sh DIRECTIVES
+A GLOBAL directive
+.Pq Cm DefaultAccount , Accounts , AllowDestructive
+and the service flag
+.Pq Cm GoogleBusinessProfile_MockMode
+are written un-prefixed.
+A PER-ACCOUNT setting is written
+Ar account Ns @ Ns Ar Setting
+.Pq or un-prefixed as a default for every account .
+Every name may also be given by its environment-variable spelling;
+an environment variable only ever sets the
+.Cm DefaultAccount Ns 's
+value.
+Everything from
+.Cm ClientSecretsFile
+onward is a per-account setting.
+.Bl -tag -width Ds
+.It Cm DefaultAccount Ar name
+.Pq Ev DEFAULT_ACCOUNT
+Account used by a tool call that gives no
+.Ic account
+argument.
+Default:
+.Dq default .
+.It Cm Accounts Ar "name ..."
+.Pq Ev ACCOUNTS
+Space-separated list of the account names this file declares.
+An
+Ar account Ns @ Ns Ar Setting
+line whose account is not in this list
+.Pq nor the Cm DefaultAccount
+is rejected with a warning.
+.It Cm account Ns @ Ns Cm ClientSecretsFile Ar path
+.Pq Ev GOOGLE_CLIENT_SECRETS_FILE
+Path to the OAuth
+.Dq installed app
+client-secrets JSON downloaded from the Google Cloud console.
+Default:
+.Pa accounts/ Ns Aq Ar account Ns Pa /client_secrets.json
+(the
+.Sy default
+account also accepts the flat
+.Pa ~/.config/caravelamcp/client_secrets.json ) .
+A relative path is taken relative to the config directory.
+Used by
+.Xr caravelamcp-authenticate 1 .
+.It Cm account Ns @ Ns Cm TokensFile Ar path
+.Pq Ev CARAVELAMCP_TOKENS_FILE
+Path to the cached OAuth token, defaulting exactly as
+.Cm ClientSecretsFile .
+The directory is created on first write.
+.It Cm account Ns @ Ns Cm GoogleApiKey Ar key
+.Pq Ev GOOGLE_API_KEY
+Plain API key used as the fallback for that account's
+.Cm PagespeedApiKey , GeminiApiKey No and Cm MapsApiKey .
+Has no effect on the OAuth-authenticated tools.
+.It Cm account Ns @ Ns Cm PagespeedApiKey Ar key
+.Pq Ev PAGESPEED_API_KEY
+API key for the
+.Sy psi_*
+tools.
+Falls back to
+.Cm GoogleApiKey .
+The key's Google Cloud project must have the PageSpeed Insights API
+enabled.
+.It Cm account Ns @ Ns Cm GeminiApiKey Ar key
+.Pq Ev GEMINI_API_KEY
+API key for the
+.Sy gemini_*
+tools.
+Falls back to
+.Cm GoogleApiKey .
+Create one at
+.Lk https://aistudio.google.com/apikey ;
+the project must have the Generative Language API enabled.
+.It Cm account Ns @ Ns Cm MapsApiKey Ar key
+.Pq Ev MAPS_API_KEY
+API key for
+.Xr mapsmcp 1
+.Pq the Sy maps_* No tools, in their own binary .
+Falls back to
+.Cm GoogleApiKey ,
+but a separate restricted key is recommended \(em Maps Platform is
+billed per call.
+The key's Cloud project must have an
+.Sy active billing account
+and the Places API (New) and Geocoding API enabled.
+.It Cm account Ns @ Ns Cm GoogleAdsDeveloperToken Ar token
+.Pq Ev GOOGLE_ADS_DEVELOPER_TOKEN
+Developer token required by every
+.Sy ads_*
+tool, obtained from
+.Lk https://ads.google.com/aw/apicenter .
+Unset by default; the
+.Sy ads_*
+tools return an explanatory error until it is set.
+.It Cm account Ns @ Ns Cm GoogleAdsLoginCustomerId Ar id
+.Pq Ev GOOGLE_ADS_LOGIN_CUSTOMER_ID
+Manager (MCC) account ID sent as the
+.Li login-customer-id
+header on
+.Sy ads_*
+calls.
+Digits only, no hyphens.
+Optional.
+.It Cm GoogleBusinessProfile_MockMode Ar bool
+.Pq Ev GBP_MOCK_MODE
+.Cm YES , NO , true No or Cm false .
+Default
+.Cm YES .
+While on, every
+.Sy gbp_*
+tool returns fixed placeholder data instead of calling the Google
+Business Profile API, which requires separate Google approval.
+Global, not per-account.
+.It Cm AllowDestructive Ar bool
+.Pq Ev ALLOW_DESTRUCTIVE
+.Cm yes | no .
+Default
+.Cm no .
+Gates irreversible operations in
+.Xr drivemcp 1
+.Pq permanent delete, empty trash, revoke sharing, public Dq anyone No links
+and
+.Xr mailmcp 1
+.Pq permanent delete, delete label .
+With
+.Cm no ,
+those tools refuse.
+With
+.Cm yes ,
+they still require an explicit
+.Ql "confirm": true
+argument on each call.
+To enable it for one binary only, set
+.Ev ALLOW_DESTRUCTIVE
+in that binary's entry in the MCP client rather than in this shared
+file.
+.It Cm account Ns @ Ns Cm BingWebmasterApiKey Ar key
+.Pq Ev BING_WEBMASTER_API_KEY
+API key for the
+.Sy bwt_*
+tools.
+This is a Microsoft key, unrelated to
+.Cm GoogleApiKey .
+Create one at
+.Lk https://www.bing.com/webmasters
+under Settings, API Access.
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/caravelamcp.conf
+Per-user configuration file.
+.It Pa ~/.config/caravelamcp/conf.d/
+Conventional location for
+.Cm Include
+fragments.
+.It Pa ~/.config/caravelamcp/chaves/
+Per-user secret store.
+.It Pa ~/.config/caravelamcp/client_secrets.json
+OAuth client secret for the
+.Sy default
+account
+.Pq flat layout .
+.It Pa ~/.config/caravelamcp/tokens.json
+OAuth token cache for the
+.Sy default
+account
+.Pq flat layout .
+Contains a live refresh token; treat it as a credential.
+.It Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar name Ns /
+Per-account
+.Pa client_secrets.json
+and
+.Pa tokens.json
+when more than one account is configured.
+.It Pa /etc/caravelamcp/
+System-wide base for all of the above.
+.El
+.Sh EXAMPLES
+A single-account configuration file
+.Pq mode Li 0600 , it holds the keys :
+.Bd -literal -offset indent
+# ~/.config/caravelamcp/caravelamcp.conf
+
+DefaultAccount="mine"
+Accounts="mine"
+
+GoogleBusinessProfile_MockMode="NO"
+
+mine@GoogleApiKey="AIza..."
+mine@BingWebmasterApiKey="0123456789abcdef0123456789abcdef"
+.Ed
+.Pp
+Two accounts, one for a client on a separate Google login, with the
+client's key kept in a locked-down fragment:
+.Bd -literal -offset indent
+# ~/.config/caravelamcp/caravelamcp.conf
+
+DefaultAccount="mine"
+Accounts="mine client-x"
+
+mine@GoogleApiKey="AIza-mine..."
+client-x@ClientSecretsFile="accounts/client-x/client_secrets.json"
+
+Include="conf.d/client-x.conf"          # 0600: client-x@GoogleApiKey=...
+.Ed
+.Pp
+.Dl $ caravelamcp-authenticate --account client-x
+.Pp
+.Dl gsc_search_analytics({ "site_url": "...", "account": "client-x" })
+.Pp
+A key in the
+.Pa chaves/
+store instead of the main file
+.Pq a global default for every account :
+.Bd -literal -offset indent
+$ install -d -m 700 ~/.config/caravelamcp/chaves
+$ printf '%s\en' "$MY_KEY" > ~/.config/caravelamcp/chaves/GoogleApiKey
+$ chmod 600 ~/.config/caravelamcp/chaves/GoogleApiKey
+.Ed
+.Pp
+Running the server against a throwaway configuration directory, with no
+environment variables at all:
+.Bd -literal -offset indent
+$ env -i CARAVELAMCP_CONFIG_DIR=/tmp/wsm caravelamcp --version
+.Ed
+.Sh DIAGNOSTICS
+All of the following are printed to standard error, never standard
+output.
+.Bl -diag
+.It "caravelamcp: warning: unknown directive %q (%s)"
+A name in the named file is not a known global directive, service flag
+or per-account setting.
+The line is skipped; every other setting is unaffected.
+.It "caravelamcp: warning: unknown per-account setting %q (%s)"
+The right-hand side of an
+Ar account Ns @ Ns Ar Setting
+line is not a per-account setting name.
+.It "caravelamcp: warning: unknown account %q \(em declare it in Accounts= (%s)"
+An
+Ar account Ns @
+prefix names an account absent from both
+.Cm Accounts
+and
+.Cm DefaultAccount
+\(em usually a typo.
+The line is skipped.
+.It "caravelamcp: warning: [...] section headers are not used in this format ... (%s)"
+A
+Bq ...
+line, left over from the earlier INI file format.
+It is skipped.
+.It "caravelamcp: warning: ignoring line without '=' : %q (%s)"
+A non-comment line that is not
+Ar Name Ns = Ns Ar value
+and is not an
+.Cm Include .
+.It "caravelamcp: warning: ignoring %s (permissions %o too open; want 600)"
+A file in
+.Pa chaves/
+is world-readable, world-writable or group-writable.
+It is not read.
+Run
+.Ql chmod 600
+on it.
+.It "caravelamcp: warning: %s is group/world-writable"
+The
+.Pa chaves/
+directory itself is writable by group or other.
+Files inside are still read, but run
+.Ql chmod 700
+on the directory.
+.El
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr rc.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+XDG Base Directory Specification:
+.Lk https://specifications.freedesktop.org/basedir-spec/latest/
+.Sh HISTORY
+Through 2026-08 the configuration file was YAML
+.Pq Pa config.yaml .
+It became a line-oriented format with a
+.Pa chaves/
+secret store in 2026-09
+.Pq Ev CARAVELAMCP_CONFIG_FILE No dropped for Ev CARAVELAMCP_CONFIG_DIR ,
+briefly grew
+.Xr git-config 1 Ns -style
+.Sy [core]
+and
+.Sy [account]
+sections for multi-account support, then in 2026-09 settled on the
+present flat
+.Xr rc.conf 5 Ns -style
+format: no section headers, the account carried in an
+Ar account Ns @
+name prefix, and both the OAuth credential and the API keys per-account.
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.

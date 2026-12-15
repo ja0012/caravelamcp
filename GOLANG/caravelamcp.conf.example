@@ -1,0 +1,79 @@
+# caravelamcp.conf — example
+#
+# Copy to  ~/.config/caravelamcp/caravelamcp.conf  and uncomment what
+# you need. Everything here is OPTIONAL: a pure environment-variable
+# setup needs no file at all. It shapes all four binaries (caravelamcp,
+# mailmcp, drivemcp, mapsmcp) the way /etc/rc.conf shapes a FreeBSD host.
+#
+# Authoritative reference:  caravelamcp.conf(5)
+#   (or, uninstalled:  caravelamcp --man 5 | mandoc | less)
+#
+# Syntax — flat, in the style of rc.conf(5):
+#   Name=value                      one per line, no [section] headers
+#   Name = "value with # or spaces"    quotes optional; keep '#'/spaces
+#   '#' or ';' at the start of a line is a comment; in an unquoted value,
+#   a space-then-'#' starts a trailing comment.
+#
+# The name carries the namespace:
+#   Directive                       a global setting (DefaultAccount, ...)
+#   Service_Flag                    a service flag (GoogleBusinessProfile_MockMode)
+#   account@Setting                 a per-account credential
+#   Setting                         the same, as a default for every account
+#
+# Resolution, highest priority first:
+#   1. a real environment variable            (e.g. GOOGLE_API_KEY)
+#   2. ~/.config/caravelamcp/chaves/<Name>   (locked-down secret files)
+#   3. /etc/caravelamcp/chaves/<Name>
+#   4. this file (+ Include fragments), ~/.config beating /etc
+#   5. a built-in default
+
+# ---------------------------------------------------------------------------
+# Accounts
+# ---------------------------------------------------------------------------
+# One OAuth consent per Google account. An OAuth tool call may carry an
+# "account" argument; without one, DefaultAccount is used. Declare every
+# account name in Accounts= so a typo in an "account@..." line is caught.
+# Grant consent per account with:  caravelamcp-authenticate --account <name>
+#
+#DefaultAccount=default
+#Accounts="default"
+
+# OAuth credential paths default to accounts/<name>/{client_secrets,tokens}.json
+# (the "default" account also accepts the flat client_secrets.json / tokens.json
+# next to this file). Override per account:
+#default@ClientSecretsFile=accounts/default/client_secrets.json
+#default@TokensFile=accounts/default/tokens.json
+
+# ---------------------------------------------------------------------------
+# API keys (per account; an un-prefixed name is the default for every account)
+#   psi_* / gemini_* / maps_* fall back to that account's GoogleApiKey.
+# ---------------------------------------------------------------------------
+#default@GoogleApiKey=""
+#default@GeminiApiKey=""
+#default@PagespeedApiKey=""
+#default@MapsApiKey=""
+#default@BingWebmasterApiKey=""
+
+# Google Ads uses a DEVELOPER TOKEN on top of OAuth, not an API key.
+# https://ads.google.com/aw/apicenter  (needs Google approval)
+#default@GoogleAdsDeveloperToken=""
+#default@GoogleAdsLoginCustomerId=""
+
+# ---------------------------------------------------------------------------
+# Global flags
+# ---------------------------------------------------------------------------
+# GoogleBusinessProfile_MockMode: while YES, gbp_* returns placeholder data
+# (real Business Profile API access needs separate Google approval).
+#GoogleBusinessProfile_MockMode="YES"
+
+# AllowDestructive: gates irreversible tools in drivemcp / mailmcp (permanent
+# delete, empty trash, unshare, public links). Even with "YES" those tools
+# also require "confirm": true per call. Prefer setting ALLOW_DESTRUCTIVE in
+# that binary's MCP-client entry over this shared file.
+#AllowDestructive="NO"
+
+# ---------------------------------------------------------------------------
+# Pull in extra fragments (same syntax). Handy for keeping a client's
+# "account@..." lines in a separate 0600 file.
+# ---------------------------------------------------------------------------
+#Include="conf.d/*.conf"

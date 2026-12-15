@@ -1,0 +1,145 @@
+.Dd September 7, 2026
+.Dt CARAVELAMCP-SMOKETEST 1
+.Os
+.Sh NAME
+.Nm caravelamcp-smoketest
+.Nd live read-only health check for the caravelamcp servers
+.Sh SYNOPSIS
+.Nm
+.Op Ar filter
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Op Fl -man
+.Sh DESCRIPTION
+.Nm
+calls one or two read-only operations against each Google and Bing
+service used by
+.Xr caravelamcp 1 ,
+.Xr mailmcp 1
+and
+.Xr drivemcp 1 ,
+using the same configuration those servers use
+.Pq Xr caravelamcp.conf 5 ,
+and prints a one-line-per-check pass/fail table.
+It never sends, creates, uploads or deletes anything, so it is safe to
+run against a live account.
+.Pp
+It is a developer and deployment tool, not an MCP server \(em it does
+not speak the protocol.
+Use it after installing, after re-authenticating, or after a
+configuration change to confirm every credential resolves and every API
+is reachable.
+.Pp
+Each check runs with a 45-second timeout
+.Pq 90 for PageSpeed Insights, whose audit is slow .
+A transient failure \(em a TLS handshake timeout, a 429, an HTTP 5xx
+\(em is retried once after two seconds before being reported.
+Some checks depend on an earlier one in the same service: the Search
+Console and Analytics checks query a property discovered by the
+preceding
+.Dq list
+call, and are reported
+.Sy SKIP
+if none was found.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Ar filter
+Run only the checks whose
+.Dq Ar service Ar name
+label contains this substring, e.g.
+.Ql trends
+or
+.Ql "gmail get" .
+.It Fl h , Fl -help
+Print a short usage summary to standard error and exit.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man
+Print this manual page, in
+.Xr mdoc 7
+source form, to standard output and exit.
+.El
+.Sh ENVIRONMENT
+Every variable read by
+.Xr caravelamcp 1
+applies; see
+.Xr caravelamcp.conf 5 .
+In particular the OAuth token
+.Pq Ev CARAVELAMCP_TOKENS_FILE
+and the plain API keys
+.Pq Ev GOOGLE_API_KEY , Ev BING_WEBMASTER_API_KEY
+are resolved the same way.
+.Pp
+.Nm
+sets
+.Ev CARAVELAMCP_TRENDS_NO_CACHE
+for its own run so the Trends checks always reach the live endpoint
+instead of the per-day on-disk cache
+.Xr caravelamcp 1
+keeps at
+.Pa ~/.cache/caravelamcp/trends/ .
+.Sh EXIT STATUS
+.Ex -std
+Exit 0 if every non-skipped check passed, 1 if any failed.
+.Sh EXAMPLES
+The whole suite, with an empty environment so only
+.Pa ~/.config/caravelamcp/
+is used:
+.Bd -literal -offset indent
+$ env -i HOME=$HOME caravelamcp-smoketest
+OK    gsc       list_sites                1.2s   siteEntry[14]
+OK    gsc       search_analytics          1.7s   rows[5]
+OK    ga4       list_account_summaries    1.5s   accounts[10]
+\&...
+16 ok, 0 fail, 0 skip
+.Ed
+.Pp
+Just the Trends checks:
+.Bd -literal -offset indent
+$ caravelamcp-smoketest trends
+.Ed
+.Sh DIAGNOSTICS
+.Bl -diag
+.It OK
+The call succeeded; the detail column summarises the result
+.Pq top-level keys, and the length of the first array .
+.It FAIL
+The call returned an error, shown truncated in the detail column with any
+.Ql key=
+value redacted.
+.It SKIP
+A prerequisite for the check was not available
+.Pq for example, no Search Console property to query .
+.El
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Sh HISTORY
+Added in 2026-09 as the automated replacement for the ad-hoc JSON-RPC
+smoke tests done by hand during the Python-to-Go migration.
+Later that month the checks moved to
+.Pa internal/probe ,
+shared with the
+.Sy caravelamcp_status
+tool
+.Pq Xr caravelamcp 1 ;
+this command keeps only the Gmail checks and the table.
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.
+.Sh BUGS
+It exercises only read paths.
+Tools with side effects
+.Pq Sy gmail_send , drive_upload , gcal_create_event
+are never called and so are never verified here.
+The Maps Platform tools
+.Pq Xr mapsmcp 1
+are not covered because the project has no billing account.

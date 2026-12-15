@@ -1,0 +1,372 @@
+.Dd September 7, 2026
+.Dt DRIVEMCP 1
+.Os
+.Sh NAME
+.Nm drivemcp
+.Nd Model Context Protocol server for Google Drive
+.Sh SYNOPSIS
+.Nm
+.Op Cm serve
+.Nm
+.Op Fl -json
+.Cm drive
+.Ar subcommand
+.Op Ar option ...
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Fl -man
+.Op Cm 5
+.Sh DESCRIPTION
+.Nm
+is a Model Context Protocol
+.Pq MCP
+server \(em with a command-line front end over the same tools \(em
+exposing 26 tools over Google Drive under the
+.Sy drive_
+name prefix: search and read, create and upload, edit and move, copy,
+trash and delete, share, revisions and comments.
+.Pp
+Invoked with no arguments and no controlling terminal on standard input
+.Pq or with the explicit Cm serve No argument
+it speaks MCP over standard input and output; diagnostics go to standard
+error.
+Invoked with a
+.Cm drive Ar subcommand
+it runs that one tool and writes the result to standard output \(em a
+table for a terminal, or the exact tool JSON with
+.Fl -json .
+See
+.Sx COMMANDS .
+.Pp
+It is one of the binaries split out of
+.Xr caravelamcp 1
+and shares that program's configuration
+.Pq Xr caravelamcp.conf 5
+and OAuth token under
+.Pa ~/.config/caravelamcp/ .
+.Ss Scope and re-authentication
+The shared token must carry the full
+.Li https://www.googleapis.com/auth/drive
+scope
+.Pq See, edit, create and delete all of your Google Drive files .
+That scope replaced the old read-only one in 2026-09; run
+.Xr caravelamcp-authenticate 1
+once to grant it.
+Until then the read tools work on the old token and the write tools
+fail with an
+.Dq insufficient scope
+error.
+.Ss Irreversible operations
+.Sy drive_delete_permanently , drive_empty_trash , drive_delete_revision ,
+.Sy drive_unshare
+and
+.Sy drive_share
+with
+.Ar type No = Ar anyone
+.Pq a public link
+are refused unless
+.Em both :
+.Bl -bullet -offset indent -compact
+.It
+.Cm AllowDestructive
+is set to
+.Cm yes
+in
+.Xr caravelamcp.conf 5
+.Pq or Ev ALLOW_DESTRUCTIVE Ns = Ns Cm yes ,
+and
+.It
+the call passes
+.Ql "confirm": true .
+.El
+.Pp
+.Sy drive_trash
+and
+.Sy drive_untrash
+are reversible and need neither.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Cm serve
+Force MCP server mode even when standard input is a terminal.
+.It Fl -json
+.Pq CLI mode only
+Write the result as one JSON object \(em exactly what an MCP client
+receives \(em instead of a table.
+A failing tool prints
+.Ql {"error": { ... }}
+and exits non-zero.
+May appear anywhere on the command line.
+.It Fl h , Fl -help
+Print a usage summary to standard error and exit; after
+.Cm drive Ar subcommand
+it prints that tool's help.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man Op Cm 5
+Print this page, or with the argument
+.Cm 5
+the
+.Xr caravelamcp.conf 5
+page.
+.El
+.Sh COMMANDS
+In command-line mode:
+.Pp
+.Dl Nm Oo Fl -json Oc Cm drive Ar subcommand Oo Ar option ... Oc
+.Pp
+.Nm
+has one command family,
+.Cm drive .
+Run
+.Ql drivemcp drive
+for the list of subcommands, or
+.Ql drivemcp drive Ar subcommand Fl -help
+for one tool's flags.
+Flag names match the MCP argument fields:
+.Va file_id
+is
+.Fl -file-id ,
+a structured field is passed as raw JSON to
+.Fl -name Ns -json Ar string .
+A bare positional fills the tool's principal field.
+The search and list subcommands also accept
+.Fl -fields Ar path
+and
+.Fl -view Cm summary
+to trim the result
+.Pq Sx TOOL OUTPUT CONVENTIONS in Xr caravelamcp 7 .
+With
+.Fl -json
+the result, or a navigation listing, is written whole as one JSON
+document; without it, a human-readable table or key\(envalue view.
+The irreversible subcommands still require
+.Cm AllowDestructive
+and
+.Fl -confirm .
+Every subcommand that changes Drive
+.Pq create, upload, update, copy, share, delete, comment
+accepts
+.Fl -dry-run :
+it makes no call and prints
+.Ql {"dry_run": true, "would": ..., "args_echo": ...} .
+.Sh TOOLS
+.Ss Read
+.Bl -tag -width Ds -compact
+.It Sy drive_search
+Files matching a Drive query, e.g.
+.Ql "name contains 'briefing' and trashed=false" .
+Returns
+.Ql {files, has_more} ;
+.Va next_page_token
+is added only when
+.Va has_more
+is true.
+.It Sy drive_list_folder
+Direct children of a folder
+.Pq Ar folder_id , No or Ql root .
+Paginated like
+.Sy drive_search .
+.It Sy drive_get_metadata
+One file's metadata: name, type, parents, owners, size, links,
+capabilities.
+.It Sy drive_read_content
+A file's text.
+Google Docs, Sheets and Slides are exported to text or CSV.
+.El
+.Ss Create and edit
+.Bl -tag -width Ds -compact
+.It Sy drive_create_folder
+Create a folder.
+.It Sy drive_upload
+Create a file from
+.Ar content_text
+or
+.Ar content_base64 .
+.It Sy drive_update_content
+Replace a file's content
+.Pq a new revision .
+.It Sy drive_update_metadata
+Rename, re-describe, star, or move
+.Pq Ar add_parent , remove_parent
+a file.
+.It Sy drive_copy
+Duplicate a file.
+.El
+.Ss Trash and delete
+.Bl -tag -width Ds -compact
+.It Sy drive_trash , drive_untrash
+Move a file to the trash, or restore it.
+Reversible.
+.It Sy drive_delete_permanently
+Delete a file forever.
+Irreversible.
+.It Sy drive_empty_trash
+Delete everything in the trash forever.
+Irreversible.
+.El
+.Ss Sharing
+.Bl -tag -width Ds -compact
+.It Sy drive_list_permissions
+Who a file is shared with.
+.It Sy drive_share
+Grant access:
+.Ar type
+.Pq Cm user , group , domain , anyone ,
+.Ar role
+.Pq Cm reader , commenter , writer ,
+and
+.Ar email_address
+or
+.Ar domain .
+.It Sy drive_update_permission
+Change a grant's role.
+.It Sy drive_unshare
+Revoke a grant.
+.El
+.Ss Revisions
+.Bl -tag -width Ds -compact
+.It Sy drive_list_revisions , drive_get_revision
+A file's stored revisions, or one of them.
+.It Sy drive_delete_revision
+Permanently remove one revision.
+Irreversible.
+.El
+.Ss Comments
+.Bl -tag -width Ds -compact
+.It Sy drive_list_comments
+The comment threads on a file, with replies.
+.It Sy drive_create_comment , drive_reply_comment
+Add a thread, or reply on one.
+.It Sy drive_resolve_comment
+Mark a thread resolved.
+.El
+.Ss Context
+.Bl -tag -width Ds -compact
+.It Sy drive_about
+The signed-in user and their storage quota.
+.It Sy drive_list_shared_drives
+The shared drives the user can access.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev CARAVELAMCP_TOKENS_FILE , Ev GOOGLE_CLIENT_SECRETS_FILE
+The shared OAuth token and client secret.
+Directives
+.Cm TokensFile
+and
+.Cm ClientSecretsFile
+in
+.Xr caravelamcp.conf 5 .
+.It Ev ALLOW_DESTRUCTIVE
+.Pq Cm yes | no , No default Cm no .
+Directive
+.Cm AllowDestructive .
+See
+.Sx DESCRIPTION .
+.It Ev CARAVELAMCP_CONFIG_DIR , Ev XDG_CONFIG_HOME
+See
+.Xr caravelamcp.conf 5 .
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/caravelamcp.conf
+Shared configuration file.
+.It Pa ~/.config/caravelamcp/tokens.json
+Shared OAuth token
+.Pq must carry the full Li drive No scope .
+.El
+.Sh EXIT STATUS
+In server mode, exit 0 on a clean shutdown and 1 if the server fails to
+start or the MCP transport returns a fatal error.
+In command-line mode the status carries the error class \(em 0 success,
+2
+.Sy AUTH ,
+3
+.Sy QUOTA Ns / Ns Sy RATE_LIMIT ,
+4
+.Sy API_NOT_ENABLED ,
+5
+.Sy NOT_FOUND ,
+6
+.Sy BAD_REQUEST
+.Pq or an unknown command or flag ,
+1 otherwise \(em as tabulated under
+.Sx EXIT STATUS
+in
+.Xr caravelamcp 1 .
+.Sh EXAMPLES
+Register with an MCP client, with the destructive tools enabled for this
+binary only
+.Pq the shared config file stays untouched :
+.Bd -literal -offset indent
+$ claude mcp add drivemcp --scope user \e
+    --env ALLOW_DESTRUCTIVE=yes -- /usr/bin/drivemcp
+.Ed
+.Pp
+Find a file from a shell and read its text:
+.Bd -literal -offset indent
+$ drivemcp --json drive search "name contains 'briefing'" \e
+    | jq -r '.files[0].id' \e
+    | xargs -I{} drivemcp drive read-content --file-id {}
+.Ed
+.Sh DIAGNOSTICS
+Every failure is a classified error result \(em
+.Va isError
+true, and a
+.Va structuredContent
+of
+.Ql {"error": {"code", "message", "retryable", "hint"}} .
+See
+.Sx ERRORS
+in
+.Xr caravelamcp 7 .
+A write tool called before the token has the full
+.Li drive
+scope yields
+.Va code Ns = Ns Sy AUTH
+with
+.Dq insufficient authentication scopes ;
+run
+.Xr caravelamcp-authenticate 1 .
+An irreversible tool returns an explanatory error unless
+.Cm AllowDestructive
+is on and
+.Ql confirm
+is true.
+.Sh SEE ALSO
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+.Rs
+.%T Google Drive API v3
+.%U https://developers.google.com/drive/api/reference/rest/v3
+.Re
+.Sh HISTORY
+The three read-only
+.Sy drive_
+tools lived inside
+.Xr caravelamcp 1
+until 2026-09, when the scope was widened to full read-write and the
+family moved to this binary with 23 more tools.
+Later that month it gained classified error results and the command-line
+front end
+.Pq Sx COMMANDS ,
+in step with
+.Xr caravelamcp 1 .
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.
+.Sh BUGS
+The write, share, revision and comment tools have not been exercised
+against the live API \(em the shared token still carries only the old
+read-only scope until
+.Xr caravelamcp-authenticate 1
+is re-run.

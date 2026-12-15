@@ -1,0 +1,23 @@
+[project]
+name = "google-marketing-mcp"
+version = "0.1.0"
+description = "Unified MCP server for Google Search Console, GA4, Tag Manager, Ads, Business Profile, and Trends"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.26.0,<2.0.0",
+    "google-api-python-client",
+    "google-auth-oauthlib",
+    "google-auth",
+    "google-ads",
+    "pytrends",
+    "google-analytics-data",
+    "google-analytics-admin",
+    "requests",
+]
+
+[project.scripts]
+google-marketing-mcp = "google_marketing_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

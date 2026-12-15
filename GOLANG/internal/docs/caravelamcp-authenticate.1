@@ -1,0 +1,186 @@
+.Dd September 7, 2026
+.Dt CARAVELAMCP-AUTHENTICATE 1
+.Os
+.Sh NAME
+.Nm caravelamcp-authenticate
+.Nd grant OAuth consent for caravelamcp
+.Sh SYNOPSIS
+.Nm
+.Op Fl -account Ar name
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Op Fl -man
+.Sh DESCRIPTION
+.Nm
+runs the one-time interactive OAuth 2.0 consent flow that
+.Xr caravelamcp 1
+needs before any tool authenticated with the shared Google credential
+will work:
+the
+.Sy gsc_ , ga4_ , gtm_ , ads_ , gbp_ , gmail_ , drive_ , gcal_ , yt_
+and
+.Sy support_
+families.
+Tools that use a plain API key
+.Pq Sy psi_ , gemini_ , bwt_
+or no authentication
+.Pq Sy trends_
+do not need this program.
+.Pp
+.Nm
+.Sy requires a human at a web browser
+and cannot be scripted.
+It binds a loopback HTTP server on an operating-system-assigned port,
+prints a consent URL to standard output, and waits up to five minutes
+for Google to redirect an authorization code back to that server.
+On success it writes the resulting token and exits 0.
+.Pp
+Run it whenever:
+.Bl -bullet -offset indent
+.It
+no token file exists yet for the account, or
+.It
+the set of OAuth scopes the server requests has changed.
+Adding a scope invalidates every previously granted token for
+.Em all
+tools, not only the new one, until consent is granted again.
+Each account is re-authenticated separately.
+.El
+.Pp
+Which account the token is written for is selected by
+.Fl -account .
+The paths come from an
+Ar name Ns @ Ns Cm ClientSecretsFile
+or
+.Cm TokensFile
+line in
+.Xr caravelamcp.conf 5 ,
+or from the built-in defaults under
+.Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar name Ns / .
+The
+.Dq default
+account also accepts the flat
+.Pa ~/.config/caravelamcp/client_secrets.json
+and
+.Pa tokens.json .
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Fl -account Ar name
+Grant consent for the account
+.Ar name
+instead of
+.Dq default
+.Pq or whatever Cm DefaultAccount No names .
+.It Fl h , Fl -help
+Print a short usage summary to standard error and exit without starting
+the flow.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man
+Write this manual page to standard output and exit.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev GOOGLE_CLIENT_SECRETS_FILE
+Path to the OAuth
+.Dq installed app
+client-secrets JSON.
+Directive
+.Cm ClientSecretsFile
+in
+.Xr caravelamcp.conf 5 .
+Applies to the
+.Dq default
+account only; other accounts use an
+Ar name Ns @
+prefix in
+.Xr caravelamcp.conf 5 .
+Default
+.Pa ~/.config/caravelamcp/client_secrets.json .
+.It Ev CARAVELAMCP_TOKENS_FILE
+Where the token is written
+.Pq Dq default No account only .
+Directive
+.Cm TokensFile .
+Default
+.Pa ~/.config/caravelamcp/tokens.json .
+.It Ev CARAVELAMCP_CONFIG_DIR
+See
+.Xr caravelamcp.conf 5 .
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/client_secrets.json
+OAuth client secret for the
+.Dq default
+account, read by this program.
+.It Pa ~/.config/caravelamcp/tokens.json
+Token cache for the
+.Dq default
+account, written by this program and refreshed automatically by
+.Xr caravelamcp 1 .
+The parent directory is created if absent.
+Contains a live refresh token; mode
+.Li 0600 .
+.It Pa ~/.config/caravelamcp/accounts/ Ns Aq Ar name Ns /
+The same two files for a non-default account
+.Pq Fl -account Ar name .
+.El
+.Sh EXIT STATUS
+.Ex -std
+Exit 1 if consent is denied, the flow times out after five minutes, the
+client-secrets file cannot be read, or the token cannot be written.
+Detail is on standard error.
+.Sh EXAMPLES
+First-time setup:
+.Bd -literal -offset indent
+$ install -d -m 700 ~/.config/caravelamcp
+$ cp ~/Downloads/client_secret_*.json \e
+     ~/.config/caravelamcp/client_secrets.json
+$ chmod 600 ~/.config/caravelamcp/client_secrets.json
+$ caravelamcp-authenticate
+Open this URL in a browser to grant consent:
+
+    https://accounts.google.com/o/oauth2/auth?...
+
+Waiting for the redirect back to http://localhost:38217 ...
+Saved credentials for account "default" to /home/you/.config/caravelamcp/tokens.json
+.Ed
+.Pp
+A second account, for a client on a separate Google login:
+.Bd -literal -offset indent
+$ install -d -m 700 ~/.config/caravelamcp/accounts/client-x
+$ cp ~/Downloads/client_secret_*.json \e
+     ~/.config/caravelamcp/accounts/client-x/client_secrets.json
+$ caravelamcp-authenticate --account client-x
+.Ed
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr mapsmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+.Rs
+.%T RFC 6749 : The OAuth 2.0 Authorization Framework
+.Re
+.Sh HISTORY
+Added during the Go rewrite in 2026-09 as the standalone replacement for
+the original
+.Pa authenticate.py
+script.
+The token it writes is shared by every OAuth binary in the family
+.Pq Xr caravelamcp 1 , Xr mailmcp 1 , Xr drivemcp 1 :
+one consent covers them all.
+The
+.Fl -account
+option, for granting consent to more than one Google account, was added
+later the same month.
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.

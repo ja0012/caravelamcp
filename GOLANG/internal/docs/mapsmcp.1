@@ -1,0 +1,275 @@
+.Dd September 7, 2026
+.Dt MAPSMCP 1
+.Os
+.Sh NAME
+.Nm mapsmcp
+.Nd Model Context Protocol server for Google Maps Platform
+.Sh SYNOPSIS
+.Nm
+.Op Cm serve
+.Nm
+.Op Fl -json
+.Cm maps
+.Ar subcommand
+.Op Ar option ...
+.Nm
+.Op Fl h | Fl -help
+.Nm
+.Op Fl -version
+.Nm
+.Fl -man
+.Op Cm 5
+.Sh DESCRIPTION
+.Nm
+is a Model Context Protocol
+.Pq MCP
+server \(em with a command-line front end over the same tools \(em
+exposing four read-only tools over the Google Maps Platform Places API
+(New) and Geocoding API, under the
+.Sy maps_
+name prefix.
+.Pp
+Invoked with no arguments and no controlling terminal on standard input
+.Pq or with the explicit Cm serve No argument
+it speaks MCP over standard input and output; diagnostics go to standard
+error.
+Invoked with a
+.Cm maps Ar subcommand
+it runs that one tool and writes the result to standard output \(em a
+table for a terminal, or the exact tool JSON with
+.Fl -json .
+See
+.Sx COMMANDS .
+.Pp
+It is the first of a planned family of small single-purpose binaries
+split out of
+.Xr caravelamcp 1 .
+Maps needs no OAuth
+.Pq plain API key ,
+so
+.Nm
+is self-contained \(em it does not read or write the shared OAuth token.
+It does share the configuration tree with
+.Xr caravelamcp 1
+under
+.Pa ~/.config/caravelamcp/ ;
+see
+.Xr caravelamcp.conf 5 .
+.Ss Billing is required
+Every Maps Platform request needs a Google Cloud project with an
+.Sy active billing account
+.Pq a card on file
+and the Places API (New) and Geocoding API enabled for that project.
+Without billing the tools return a
+.Dq REQUEST_DENIED
+error.
+Maps Platform is billed per call; each API has a monthly free tier.
+.Ss No local-pack ranking
+The
+.Sy maps_
+tools report what Google's Places index knows about a business and how
+it ranks businesses for a point.
+That is a strong proxy for local-pack position but not the same thing.
+There is no Google API for local-pack ranking.
+.Sh OPTIONS
+.Bl -tag -width Ds
+.It Cm serve
+Force MCP server mode even when standard input is a terminal.
+.It Fl -json
+.Pq CLI mode only
+Write the result as one JSON object \(em exactly what an MCP client
+receives \(em instead of a table.
+A failing tool prints
+.Ql {"error": { ... }}
+and exits non-zero.
+May appear anywhere on the command line.
+.It Fl h , Fl -help
+Print a usage summary to standard error and exit; after
+.Cm maps Ar subcommand
+it prints that tool's help.
+.It Fl -version
+Print the program name and version to standard output and exit.
+.It Fl -man Op Cm 5
+Print the
+.Xr mdoc 7
+source of this page to standard output, or with the argument
+.Cm 5
+the
+.Xr caravelamcp.conf 5
+page instead.
+.El
+.Sh COMMANDS
+In command-line mode:
+.Pp
+.Dl Nm Oo Fl -json Oc Cm maps Ar subcommand Oo Ar option ... Oc
+.Pp
+.Nm
+has one command family,
+.Cm maps ,
+and no account selector
+.Pq Maps is a plain API key .
+Run
+.Ql mapsmcp maps
+for the list of subcommands
+.Pq Cm find-place , Cm place-details , Cm nearby-search , Cm geocode ,
+.Ql mapsmcp maps Ar subcommand Fl -help
+for one tool's flags.
+Flag names match the MCP argument fields:
+.Va place_id
+is
+.Fl -place-id .
+A bare positional fills the tool's principal field, so
+.Ql mapsmcp maps geocode \(dq1600 Amphitheatre Parkway\(dq
+works.
+With
+.Fl -json
+the result, or a navigation listing, is written whole as one JSON
+document; without it, a human-readable table or key\(envalue view.
+.Sh TOOLS
+.Bl -tag -width Ds -compact
+.It Sy maps_find_place
+Places text search.
+Returns the businesses Google knows for
+.Ar query ,
+ranked as Google ranks them.
+.Ar region_code
+biases by ISO country code;
+.Ar max_results
+is 1\(en20.
+.It Sy maps_place_details
+The full public profile Google holds for one business, by
+.Ar place_id :
+name, address, phone, website, opening hours, rating, review count,
+categories, coordinates, business status.
+.It Sy maps_nearby_search
+The businesses Google ranks around a point \(em the local competitive
+set.
+.Ar latitude ,
+.Ar longitude
+and
+.Ar radius_m
+are required;
+.Ar included_type
+.Pq e.g. Ql bakery , Ql plumber
+and
+.Ar max_results
+are optional.
+.It Sy maps_geocode
+Resolve
+.Ar address
+to coordinates and a canonical formatted address, for NAP / citation
+consistency checks.
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev MAPS_API_KEY
+API key for every tool.
+Directive
+.Cm MapsApiKey
+in
+.Xr caravelamcp.conf 5 ;
+falls back to
+.Ev GOOGLE_API_KEY Pq Cm GoogleApiKey .
+A separate restricted key is recommended, since Maps is billed.
+.It Ev CARAVELAMCP_CONFIG_DIR , Ev XDG_CONFIG_HOME
+See
+.Xr caravelamcp.conf 5 .
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa ~/.config/caravelamcp/caravelamcp.conf
+Shared configuration file.
+The
+.Cm MapsApiKey
+directive is read from here.
+.It Pa ~/.config/caravelamcp/chaves/MapsApiKey
+Recommended home for the key
+.Pq mode 0600 .
+.El
+.Sh EXIT STATUS
+In server mode, exit 0 on a clean shutdown and 1 if the server fails to
+start or the MCP transport returns a fatal error.
+In command-line mode the status carries the error class \(em 0 success,
+2
+.Sy AUTH ,
+3
+.Sy QUOTA Ns / Ns Sy RATE_LIMIT ,
+4
+.Sy API_NOT_ENABLED ,
+5
+.Sy NOT_FOUND ,
+6
+.Sy BAD_REQUEST
+.Pq or an unknown command or flag ,
+1 otherwise \(em as tabulated under
+.Sx EXIT STATUS
+in
+.Xr caravelamcp 1 .
+.Sh EXAMPLES
+Register with an MCP client:
+.Bd -literal -offset indent
+$ claude mcp add mapsmcp --scope user -- /usr/bin/mapsmcp
+.Ed
+.Pp
+Put the key in the locked-down store shared with
+.Xr caravelamcp 1 :
+.Bd -literal -offset indent
+$ printf '%s\en' "$MAPS_KEY" > ~/.config/caravelamcp/chaves/MapsApiKey
+$ chmod 600 ~/.config/caravelamcp/chaves/MapsApiKey
+.Ed
+.Pp
+Geocode one address from a shell, taking the result as JSON:
+.Bd -literal -offset indent
+$ mapsmcp --json maps geocode "1600 Amphitheatre Parkway, Mountain View" \e
+    | jq '.results[0].geometry.location'
+.Ed
+.Sh DIAGNOSTICS
+A tool called without a usable key, or against a project without
+billing, returns a classified error result \(em
+.Va isError
+true, and a
+.Va structuredContent
+of
+.Ql {"error": {"code", "message", "retryable", "hint"}}
+with
+.Va code Ns = Ns Sy API_NOT_ENABLED
+.Pq the Google text, typically Dq REQUEST_DENIED , No is kept in Va message .
+See
+.Sx ERRORS
+in
+.Xr caravelamcp 7 .
+The server keeps running.
+.Sh SEE ALSO
+.Xr drivemcp 1 ,
+.Xr mailmcp 1 ,
+.Xr caravelamcp 1 ,
+.Xr caravelamcp-authenticate 1 ,
+.Xr caravelamcp-smoketest 1 ,
+.Xr caravelamcp.conf 5 ,
+.Xr caravelamcp 7
+.Pp
+.Rs
+.%T Places API (New)
+.%U https://developers.google.com/maps/documentation/places/web-service
+.Re
+.Sh HISTORY
+The four
+.Sy maps_
+tools were first added inside
+.Xr caravelamcp 1
+in 2026-09, then moved to this dedicated binary a day later \(em the
+first step of the binary split described in
+Later that month it gained classified error results and the command-line
+front end
+.Pq Sx COMMANDS ,
+in step with
+.Xr caravelamcp 1 .
+.Sh AUTHORS
+.An Julio Aq Mt user@example.com ,
+with AI pair-programming assistance.
+.Sh BUGS
+Never exercised against the live API \(em the project has no billing
+account yet, so every call would return
+.Dq REQUEST_DENIED .
+The geo-grid local-visibility scan (the Local Falcon technique) is
+planned but not implemented.
