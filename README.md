@@ -1,34 +1,43 @@
 # CaravelaMCP
 
-Suíte de servidores MCP em Go para ferramentas de SEO/marketing do Google
-(+ Bing Webmaster Tools). Um binário estático, sem venv, sem resolução de
-dependência em runtime.
+A suite of [Model Context Protocol](https://modelcontextprotocol.io) servers, written in Go, that let AI agents work with Google and Bing SEO and marketing APIs. Each server is a single static binary: no virtualenv and no runtime dependency resolution.
 
-O código, a documentação e o setup vivem em **[`GOLANG/`](GOLANG/)** —
-comece por [`GOLANG/README.md`](GOLANG/README.md).
+All code, documentation and setup instructions are in **[`GOLANG/`](GOLANG/)**. Start with [`GOLANG/README.md`](GOLANG/README.md).
 
-## Estado
+## What is in the suite
 
-- **`GOLANG/`** — a implementação atual. Uma família de binários que
-  compartilham `internal/` e credenciais OAuth (uma por conta Google;
-  o `caravelamcp` aceita um argumento `account` opcional nas tools):
-  - `caravelamcp` — 59 tools, 15 serviços de SEO/analytics (só leitura).
-  - `mailmcp` — 31 tools, Gmail completo.
-  - `drivemcp` — 26 tools, Google Drive completo (leitura e escrita).
-  - `mapsmcp` — 4 tools, Google Maps Platform (API key, sem OAuth).
-  - `caravelamcp-authenticate` — fluxo de consentimento OAuth (uma vez).
-  - `caravelamcp-smoketest` — health check read-only contra as APIs reais.
+| Binary | Tools | Purpose |
+|---|---|---|
+| `caravelamcp` | 59 | SEO and analytics, read-only: Search Console, Bing Webmaster Tools, Analytics 4, Tag Manager, Ads, Business Profile, Trends, Calendar, PageSpeed Insights, Gemini, YouTube, Cloud Support |
+| `mailmcp` | 31 | Gmail: read, send, reply, forward, drafts, labels, filters |
+| `drivemcp` | 26 | Google Drive: search, edit, move, share, revisions, comments |
+| `mapsmcp` | 4 | Google Maps Platform: Places and Geocoding |
+| `caravelamcp-authenticate` | | One-time OAuth consent flow |
+| `caravelamcp-smoketest` | | Read-only health check against the live APIs |
 
-  Instalável via `sudo make install PREFIX=/usr`. Config em
-  `~/.config/caravelamcp/` (ver `GOLANG/README.md` § Configuration e
-  `caravelamcp.conf(5)`).
-- **`src/google_marketing_mcp/`** — a implementação Python **original,
-  aposentada em 2026-09-05**. Mantida no histórico do git apenas para
-  referência; não é mais registrada em nenhum cliente MCP e não recebe
-  manutenção. Foi substituída 1:1 pelo port Go.
+## Design choices
 
-## Planejamento em curso
+- **Irreversible actions are gated.** `mailmcp` and `drivemcp` refuse destructive operations unless the operator enables them and the call carries an explicit `"confirm": true`.
+- **Several Google accounts.** Tools accept an optional `account` argument, so one server can work with more than one configured account.
+- **Editorial tools.** The `research_` and `content_` families combine Search Console, Trends and Gemini data for content planning.
+- **Documented like a Unix tool.** The binaries ship man pages (sections 1, 5 and 7), also available through `<binary> --man`.
 
-O split do `caravelamcp` numa família de binários menores está em
-andamento: `mailmcp`, `drivemcp` e `mapsmcp` já saíram; `calmcp`
-(Calendar) e `gcpmcp` (Cloud Support, só leitura) estão previstos.
+## Build
+
+Requires Go 1.26 or newer.
+
+```sh
+cd GOLANG
+make build
+make test
+```
+
+## Status
+
+Written and tested by one developer working with AI coding agents. Unit tests cover the configuration, date ranges, number formatting, error mapping and the Search Console, Analytics and PageSpeed helpers. The Bing Webmaster Tools tools have not been run against a live account. The Maps tools need a Google Cloud project with billing enabled.
+
+`src/google_marketing_mcp/` holds the original Python implementation. It was retired when the Go port replaced it and is kept for reference only.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
